@@ -304,7 +304,6 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
   .float button{width:38px; height:38px}
 }
 @media (max-width:380px){ .float button{width:36px} }
-/* iOS는 16px보다 작은 입력창을 누르면 화면을 확대하므로 16px로 두고 줄여 그린다 */
 .ios .fit>:is(input,textarea){width:118.52%; font-size:16px; min-height:42.7px; padding:8px 12px; margin-bottom:-6.7px; transform:scale(.84375); transform-origin:0 0; border-radius:9.5px}
 .ios .row .fit>input[type=number]{min-height:38px; margin-bottom:-6px; padding:5px 7px}
 .ios dialog :is(input[type=text],textarea){font-size:16px}

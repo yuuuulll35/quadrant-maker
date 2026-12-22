@@ -1,6 +1,8 @@
 # 사분면 메이커
 
-캐릭터를 끌어다 놓아 사분면 표를 만드는 편집기. 설치나 빌드 없이 `index.html`을 열면 되는 정적 사이트입니다.
+캐릭터를 끌어다 놓아 사분면 표를 만드는 편집기 — 빌드 없는 HTML·CSS·JavaScript.
+
+**https://yuuuulll35.github.io/quadrant-maker/**
 
 ## 사용법
 
@@ -28,18 +30,31 @@
 
 모든 폰트는 SIL Open Font License 1.1을 따르며, 저장소에 포함하지 않고 CDN에서 불러옵니다.
 
-| 폰트 | 저작권 | 제공 |
-|---|---|---|
-| 프리텐다드 | © 2021 길형진(Kil Hyung-jin) | jsDelivr |
-| 갈무리11 | © 2019–2025 Lee Minseo (quiple) | jsDelivr |
-| 노토 산스 · 노토 세리프 | © Google LLC · Adobe | Google Fonts |
-| IBM 플렉스 산스 | © IBM Corp. | Google Fonts |
-| 도현 · 주아 | © 우아한형제들(Woowa Brothers) | Google Fonts |
-| 고운돋움 · 고운바탕 | © 류양희(Yanghee Ryu) | Google Fonts |
-| 나눔명조 · 나눔손글씨 펜 | © NAVER Corporation | Google Fonts |
-| 송명 | © JIKJI SOFT | Google Fonts |
-| 검은고딕 · 구기 · 오르빗 · 함렛 · 개구 · 감자꽃 · 하이멜로디 · 동글 | © 각 폰트 프로젝트 저작자 | Google Fonts |
+| 폰트 | 쓰임 | 저작권 | 제공 |
+|---|---|---|---|
+| 프리텐다드 | 화면 글자 · 깔끔형 기본 · 기본형 설명과 이름 | © 2021 Kil Hyung-jin | jsDelivr |
+| 도현 | 기본형 제목 · 축 · 사분면 | © 2018 The Do Hyeon Project Authors | Google Fonts |
+| 노토 산스 | 선택 글꼴 | © 2014–2021 Adobe | Google Fonts |
+| IBM 플렉스 산스 | 선택 글꼴 | © 2017 IBM Corp. | Google Fonts |
+| 검은고딕 | 선택 글꼴 | © 2015 The Black Han Sans Project Authors | Google Fonts |
+| 주아 | 선택 글꼴 | © 2018 The Jua Project Authors | Google Fonts |
+| 구기 | 선택 글꼴 | © 2017 TAE System & Typefaces Co. | Google Fonts |
+| 오르빗 | 선택 글꼴 | © 2022 The Orbit Project Authors | Google Fonts |
+| 고운돋움 | 선택 글꼴 | © 2021 The Gowun Dodum Project Authors | Google Fonts |
+| 노토 세리프 | 선택 글꼴 | © 2012 Google Inc. | Google Fonts |
+| 고운바탕 | 선택 글꼴 | © 2021 The Gowun Batang Project Authors | Google Fonts |
+| 나눔명조 | 선택 글꼴 | © 2010 NHN Corporation | Google Fonts |
+| 함렛 | 선택 글꼴 | © 2020 The Hahmlet Project Authors | Google Fonts |
+| 송명 | 선택 글꼴 | © 2018 The SongMyung Project Authors | Google Fonts |
+| 갈무리11 | 선택 글꼴 | © 2019–2025 Lee Minseo (quiple) | jsDelivr |
+| 개구 | 선택 글꼴 | © 2018 The Gaegu Project Authors | Google Fonts |
+| 나눔손글씨 펜 | 선택 글꼴 | © 2010 NHN Corporation | Google Fonts |
+| 감자꽃 | 선택 글꼴 | © YoonDesign Inc. | Google Fonts |
+| 하이멜로디 | 선택 글꼴 | © YoonDesign Inc. | Google Fonts |
+| 동글 | 선택 글꼴 | © 2021 The Dongle Project Authors | Google Fonts |
+
+직접 첨부한 글꼴은 저장소에 올라가지 않으며, 작업 파일에 담아 나눌 때는 그 글꼴의 라이선스를 확인해 주세요.
 
 ## 아이콘
 
-입체 아이콘은 Microsoft [Fluent Emoji](https://github.com/microsoft/fluentui-emoji)(MIT)이며 `@lobehub/fluent-emoji-3d` 패키지를 jsDelivr에서 불러옵니다.
+입체 아이콘은 Microsoft [Fluent Emoji](https://github.com/microsoft/fluentui-emoji)(MIT)이며 `@lobehub/fluent-emoji-3d` 패키지를 jsDelivr에서 불러옵니다. 아이콘 그림을 '내 기기'로 바꾸면 보는 기기의 시스템 글꼴로 표시됩니다.
