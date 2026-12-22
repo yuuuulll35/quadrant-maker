@@ -8,7 +8,7 @@ const assets = { images: new Map(), fonts: new Map() };
 
 function blankDoc(style = 'basic') {
   return {
-    style, emojiStyle: 'fluent', subs: false,
+    style, emojiStyle: 'fluent', heads: true, subs: false,
     title: '', credit: '', desc: '', center: '',
     axis: {
       top: { text: '', icon: '' }, bottom: { text: '', icon: '' },
@@ -70,6 +70,7 @@ function cleanDoc(raw) {
   for (const k of ['title', 'credit', 'desc', 'center']) d[k] = str(r[k]);
   for (const k in d.axis) d.axis[k] = { text: str(r.axis?.[k]?.text), icon: str(r.axis?.[k]?.icon, 24) };
   d.quads = d.quads.map((_, i) => ({ title: str(r.quads?.[i]?.title), sub: str(r.quads?.[i]?.sub), fill: hex(r.quads?.[i]?.fill) }));
+  d.heads = bool(r.heads, true);
   d.subs = bool(r.subs, d.quads.some(q => q.sub));
   for (const k in d.ticks) d.ticks[k] = d.ticks[k].map((_, i) => str(r.ticks?.[k]?.[i], 60));
   for (const s in d.themes) {
