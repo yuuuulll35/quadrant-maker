@@ -252,6 +252,7 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
   .bar{padding:7px 10px; gap:5px}
   .bar h1{margin-right:2px; font-size:14px}
   .bar .btn:not(.icon){padding:6px 11px}
+  #panelBtn{display:none}
   .stage{grid-area:2/1}
   .scroll{padding:6px 6px 60px; touch-action:none; scrollbar-width:none}
   .scroll::-webkit-scrollbar{display:none}

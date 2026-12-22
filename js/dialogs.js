@@ -280,7 +280,7 @@ function saveDialog(d) {
   if (!mine.length) return go(false);
   const box = h('input', { type: 'checkbox', class: 'sw-toggle', checked: true });
   const names = mine.map(id => assets.fonts.get(id).name).join(', ');
-  const dlg = openDialog('파일로 저장', h('div', {},
+  const dlg = openDialog('작업 저장', h('div', {},
     h('label', { class: 'row' }, h('span', { class: 'lb' }, '첨부한 글꼴도 담기'), box),
     h('p', { class: 'hint' }, `${names} — 재배포가 허용된 글꼴일 때만 담아서 주고받으세요. 빼고 저장하면 받는 사람에게는 기본 글꼴로 보여요.`)),
   [h('button', { class: 'btn primary', onclick: () => { go(box.checked); dlg.close(); } }, '저장')]);
@@ -288,7 +288,7 @@ function saveDialog(d) {
 
 function loadDialog(p, onReplace, onMerge) {
   const n = p.doc.items.length;
-  const dlg = openDialog('작업 파일 불러오기', h('div', {},
+  const dlg = openDialog('작업 불러오기', h('div', {},
     h('p', {}, h('b', {}, p.doc.title || '제목 없음'), ` · 캐릭터 ${n}개`),
     p.missing.length ? h('p', { class: 'hint' }, `들어 있지 않은 글꼴: ${p.missing.join(', ')}. 기본 글꼴로 보여요.`) : null,
     p.broken ? h('p', { class: 'hint' }, `읽지 못한 이미지가 ${p.broken}장 있어요.`) : null),

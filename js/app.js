@@ -101,7 +101,7 @@ let saveTimer, saveWarned = false;
 store.onfail = () => {
   if (saveWarned) return;
   saveWarned = true;
-  toast('이 브라우저에 자동 저장할 수 없어요. 파일로 저장해 두세요');
+  toast('이 브라우저에 자동 저장할 수 없어요. 작업 저장으로 받아 두세요');
 };
 function autosave() {
   clearTimeout(saveTimer);
@@ -897,7 +897,7 @@ $('panelBtn').onclick = () => {
 };
 small.addEventListener('change', () => { drawer(false); redraw(); });
 $('panelClose').append(svg('close'));
-$('panelClose').onclick = () => { drawer(false); $('panelBtn').focus(); };
+$('panelClose').onclick = () => { drawer(false); $('dock').lastChild.focus(); };
 $('scrim').onclick = () => { settleField(); drawer(false); };
 $('dock').append(...[['image', '이미지', pickImages], ['smile', '아이콘', addEmoji], ['text', '글자', addText], ['tune', '설정', () => drawer(true)]]
   .map(([icon, name, fn]) => h('button', { type: 'button', onclick: fn }, svg(icon), name)));
