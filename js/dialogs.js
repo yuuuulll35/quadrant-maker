@@ -20,10 +20,10 @@ const svg = name => {
   return s;
 };
 
-function openDialog(title, body, foot) {
+function openDialog(title, body, foot, kind = '') {
   const close = () => dlg.close();
-  const dlg = h('dialog', { 'aria-label': title },
-    h('div', { class: 'dlg' },
+  const dlg = h('dialog', { 'aria-label': title, class: kind },
+    h('div', { class: 'dlg', tabindex: -1, autofocus: true },
       h('div', { class: 'dlg-head' }, h('h2', {}, title), h('button', { class: 'btn icon', 'aria-label': '닫기', onclick: close }, svg('close'))),
       body, foot && h('div', { class: 'dlg-foot' }, foot)));
   let downOut = false;
@@ -33,6 +33,39 @@ function openDialog(title, body, foot) {
   document.body.append(dlg);
   dlg.showModal();
   return dlg;
+}
+
+function pager(grid, minW, rowH) {
+  let items = [], page = 0, per = 1, most = 0;
+  const count = h('span'), step = d => { page += d; draw(); };
+  const prev = h('button', { type: 'button', class: 'btn small', onclick: () => step(-1) }, '이전'), next = h('button', { type: 'button', class: 'btn small', onclick: () => step(1) }, '다음');
+  const nav = h('div', { class: 'pages' }, prev, count, next);
+  const draw = () => {
+    const pages = Math.max(1, Math.ceil(items.length / per));
+    page = clamp(page, 0, pages - 1);
+    grid.replaceChildren(...items.slice(page * per, (page + 1) * per).map(make => make()));
+    count.textContent = `${page + 1} / ${pages}`;
+    prev.disabled = page === 0; next.disabled = page === pages - 1;
+    nav.style.visibility = pages > 1 ? '' : 'hidden';
+  };
+  const fit = () => {
+    const dlg = grid.closest('dialog');
+    if (!dlg) return;
+    const first = page * per, cols = Math.max(1, Math.floor(grid.clientWidth / minW)), need = Math.ceil(most / cols);
+    grid.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`;
+    grid.style.height = '0px'; nav.hidden = true;
+    const room = h => Math.max(1, Math.floor((innerHeight - 26 - h) / rowH));
+    let rows = room(dlg.firstChild.offsetHeight);
+    if (rows < need) { nav.hidden = false; rows = room(dlg.firstChild.offsetHeight); }
+    rows = Math.min(rows, need);
+    grid.style.height = rows * rowH + 'px'; grid.style.gridAutoRows = rowH + 'px';
+    per = cols * rows;
+    page = Math.floor(first / per);
+    draw();
+  };
+  const watch = () => grid.isConnected ? fit() : removeEventListener('resize', watch);
+  addEventListener('resize', watch);
+  return { nav, fit, set(list, max, at = 0) { items = list; most = max; page = 0; fit(); page = Math.floor(at / per); draw(); }, show(list) { items = list; page = 0; draw(); } };
 }
 
 function segment(options, get, set, label) {
@@ -113,7 +146,7 @@ function cropDialog(item, onApply) {
   const radius = h('input', { type: 'range', min: 0, max: 50, value: s.radius, 'aria-label': '모서리 둥글기', oninput: () => { s.radius = +radius.value; shape.sync(); draw(); } });
   const shape = segment([[0, '네모'], [50, '동그라미']], () => s.radius, v => { s.radius = v; radius.value = v; draw(); }, '모양');
   const row = (name, ...c) => h('div', { class: 'row' }, h('span', { class: 'lb' }, name), h('div', { class: 'ct' }, ...c));
-  const dlg = openDialog('이미지 자르기', h('div', {}, cv, h('div', { class: 'crop-tools' },
+  const dlg = openDialog('이미지 자르기', h('div', { class: 'crop' }, h('div', { class: 'crop-view' }, cv), h('div', { class: 'crop-tools' },
     row('확대', zoom),
     row('비율', ratio),
     row('모양', shape),
@@ -128,7 +161,7 @@ function cropDialog(item, onApply) {
       h('button', { class: 'btn small', onclick: () => { s.crop.f = !s.crop.f; s.crop.x *= -1; draw(); } }, svg('flip'), '반전'),
       h('button', { class: 'btn small plain', onclick: () => { s.crop = { x: 0, y: 0, z: 1, r: 0, f: false }; draw(); } }, '처음으로')))),
   [h('button', { class: 'btn', onclick: () => dlg.close() }, '취소'),
-    h('button', { class: 'btn primary', onclick: () => { settle(); onApply(s); dlg.close(); } }, '적용')]);
+    h('button', { class: 'btn primary', onclick: () => { settle(); onApply(s); dlg.close(); } }, '적용')], 'mid');
   draw();
   cv.focus({ preventScroll: true });
 }
@@ -141,17 +174,15 @@ const firstGrapheme = s => 'Segmenter' in Intl ? [...new Intl.Segmenter('ko', { 
 function emojiDialog(style, onPick, clearable) {
   const grid = h('div', { class: 'emo-grid' });
   const pick = v => { onPick(v); dlg.close(); };
-  const show = cat => {
-    grid.replaceChildren(...[...new Set(EMOJI[cat].split(' '))].map(ch => {
-      const b = h('button', { type: 'button', 'aria-label': ch, onclick: () => pick(ch) });
-      if (style === 'fluent') b.append(h('img', { src: emojiUrl(ch), alt: '', loading: 'lazy', width: 32, height: 32, crossorigin: 'anonymous', onerror: () => b.replaceChildren(ch) }));
-      else b.append(ch);
-      return b;
-    }));
-    grid.scrollTop = 0;
-  };
+  const pages = pager(grid, 46, 46);
+  const cells = cat => [...new Set(EMOJI[cat].split(' '))].map(ch => () => {
+    const b = h('button', { type: 'button', 'aria-label': ch, onclick: () => pick(ch) });
+    if (style === 'fluent') b.append(h('img', { src: emojiUrl(ch), alt: '', width: 32, height: 32, crossorigin: 'anonymous', onerror: () => b.replaceChildren(ch) }));
+    else b.append(ch);
+    return b;
+  });
   let cat = '표정';
-  const tabs = segment(Object.keys(EMOJI).map(k => [k, k]), () => cat, v => { cat = v; show(v); }, '아이콘 분류');
+  const tabs = segment(Object.keys(EMOJI).map(k => [k, k]), () => cat, v => { cat = v; pages.show(cells(v)); }, '아이콘 분류');
   tabs.className = 'emo-tabs';
   const own = h('input', { type: 'text', placeholder: '이모지를 직접 입력해도 돼요', 'aria-label': '이모지 직접 입력' });
   const use = () => {
@@ -159,23 +190,20 @@ function emojiDialog(style, onPick, clearable) {
     if (isEmoji(g)) pick(g); else toast('이모지를 하나 입력해 주세요');
   };
   own.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); use(); } });
-  const dlg = openDialog('아이콘 고르기', h('div', {}, h('div', { class: 'emo-own' }, own, h('button', { class: 'btn', onclick: use }, '넣기')), tabs, grid),
-    clearable && [h('button', { class: 'btn', onclick: () => pick('') }, '아이콘 없애기')]);
-  show(cat);
+  const dlg = openDialog('아이콘 고르기', h('div', {}, h('div', { class: 'emo-own' }, own, h('button', { class: 'btn', onclick: use }, '넣기')), tabs, grid, pages.nav),
+    clearable && [h('button', { class: 'btn', onclick: () => pick('') }, '아이콘 없애기')], 'mid');
+  pages.set(cells(cat), Math.max(...Object.keys(EMOJI).map(k => cells(k).length)));
 }
 
 function fontDialog(current, onPick, onDelete) {
   Object.keys(FONTS).forEach(loadFontCss);
-  const list = h('div', { class: 'fontlist' });
-  const add = (key, name, family, del) => {
-    list.append(h('div', { class: 'f', 'data-on': key === current }, h('button', { type: 'button', onclick: () => { onPick(key); dlg.close(); } },
-      h('b', { style: `font-family:"${family}",sans-serif` }, '가나다 사분면 123'), h('small', {}, name)),
-    del && h('button', { class: 'btn icon', 'aria-label': name + ' 삭제', onclick: () => { onDelete(key); dlg.close(); } }, svg('trash'))));
-  };
-  assets.fonts.forEach((f, id) => add('u:' + id, f.name, f.family, true));
-  for (const k in FONTS) add(k, FONTS[k].name, FONTS[k].family);
-  const dlg = openDialog('글꼴 고르기', list, [h('button', { class: 'btn wide', onclick: () => { dlg.close(); pickFont(onPick); } }, '내 글꼴 파일 첨부')]);
-  list.querySelector('[data-on]')?.scrollIntoView({ block: 'center' });
+  const list = h('div', { class: 'fontlist' }), pages = pager(list, 150, 48);
+  const all = [...[...assets.fonts].map(([id, f]) => ['u:' + id, f, true]), ...Object.entries(FONTS)];
+  const cells = all.map(([key, f, mine]) => () => h('div', { class: 'f', 'data-on': key === current },
+    h('button', { type: 'button', title: f.name, style: `font-family:"${f.family}",sans-serif`, onclick: () => { onPick(key); dlg.close(); } }, f.name),
+    mine && h('button', { class: 'btn icon', 'aria-label': f.name + ' 삭제', onclick: () => { onDelete(key); dlg.close(); } }, svg('trash'))));
+  const dlg = openDialog('글꼴 고르기', h('div', {}, list, pages.nav), [h('button', { class: 'btn wide', onclick: () => { dlg.close(); pickFont(onPick); } }, '내 글꼴 파일 첨부')], 'mid');
+  pages.set(cells, cells.length, Math.max(0, all.findIndex(a => a[0] === current)));
 }
 
 async function download(blob, name) {
@@ -225,9 +253,9 @@ function exportDialog(d) {
     }
   };
   const row = (n, c) => h('div', { class: 'row' }, h('span', { class: 'lb' }, n), h('div', { class: 'ct' }, c));
-  const dlg = openDialog('이미지 저장', h('div', {}, view,
+  const dlg = openDialog('이미지 저장', h('div', { class: 'export' }, h('div', { class: 'shot-box' }, view), h('div', {},
     row('크기', segment([[1, '보통'], [2, '크게'], [3, '아주 크게']], () => scale, v => { scale = v; make(); }, '크기')),
-    row('형식', segment([['image/png', 'PNG'], ['image/jpeg', 'JPG']], () => type, v => { type = v; make(); }, '형식')), size), [share, save]);
+    row('형식', segment([['image/png', 'PNG'], ['image/jpeg', 'JPG']], () => type, v => { type = v; make(); }, '형식')), size)), [share, save], 'mid');
   dlg.addEventListener('close', () => { run++; URL.revokeObjectURL(url); });
   make();
 }

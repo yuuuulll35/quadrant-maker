@@ -186,37 +186,42 @@ details.more>div{padding-bottom:12px}
 .fontbtn{display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:40px; padding:6px 10px 6px 12px; border:1px solid var(--line); border-radius:8px; background:var(--panel); font-size:15px; text-align:left}
 .fontbtn:hover{border-color:var(--ink)}
 .fontbtn span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.fontlist{display:grid; gap:2px; max-height:min(52vh,440px); overflow-y:auto; margin:0 -8px}
-.fontlist .f{display:flex; align-items:center; border-radius:9px}
+.fontlist{display:grid; gap:0 4px; overflow:hidden}
+.fontlist .f{display:flex; align-items:center; min-width:0; margin:2px 0; border:1px solid transparent; border-radius:9px}
 .fontlist .f:hover{background:var(--soft)}
-.fontlist .f>button:first-child{flex:1; min-width:0; display:flex; align-items:baseline; justify-content:space-between; gap:12px; min-height:46px; padding:6px 12px; border:0; background:none; text-align:left}
-.fontlist .f b{font-size:19px; font-weight:400; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
-.fontlist .f small{flex:none; font-size:12px; color:var(--muted)}
-.fontlist .f[data-on]{background:var(--soft); box-shadow:inset 0 0 0 1.5px var(--ink)}
+.fontlist .f>button:first-child{flex:1; min-width:0; height:100%; padding:0 12px; border:0; background:none; font-size:17px; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.fontlist .f[data-on]{border-color:var(--ink); background:var(--soft)}
+.pages{display:flex; align-items:center; justify-content:center; gap:14px; margin-top:10px; font-size:13px; font-variant-numeric:tabular-nums; color:var(--muted)}
+.pages .btn{color:var(--ink)}
 
 dialog{
   width:min(440px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); padding:0; border:1px solid var(--line); border-radius:16px;
   background:var(--bg); color:var(--ink); box-shadow:var(--shadow); overflow:auto;
 }
+dialog.mid{width:min(560px,calc(100vw - 24px))}
 dialog::backdrop{background:rgba(16,17,20,.45)}
-.dlg{padding:18px 20px 20px}
+.dlg{padding:18px 20px 20px; outline:none}
 .dlg-head{display:flex; align-items:center; justify-content:space-between; margin:-4px -6px 12px 0}
 .dlg-head h2{margin:0; font-size:16px; font-weight:800}
 .dlg-foot{display:flex; justify-content:flex-end; gap:8px; margin-top:18px}
 .dlg p{margin:0 0 12px; font-size:13.5px}
 .crop-stage{display:block; width:100%; aspect-ratio:1; border-radius:12px; touch-action:none; cursor:grab; background:var(--canvas)}
 .crop-stage:active{cursor:grabbing}
+.crop-view{display:grid; place-items:center}
+.crop-view .crop-stage{width:min(100%,max(150px,calc(100dvh - 410px)))}
 .crop-tools{margin-top:12px}
-.emo-tabs{display:flex; gap:4px; overflow-x:auto; margin:12px -4px 8px; padding:2px 4px; scrollbar-width:none}
-.emo-tabs button{flex:none; min-height:32px; padding:3px 11px; border:0; border-radius:99px; background:none; color:var(--muted); font-size:13px; font-weight:600}
+.crop-tools .row,.export .row{margin-bottom:4px}
+.crop-tools .row:last-child{margin-bottom:0}
+.emo-tabs{display:flex; gap:2px; margin:12px 0 8px}
+.emo-tabs button{flex:1; min-width:0; min-height:34px; padding:0; border:0; border-radius:99px; background:none; color:var(--muted); font-size:13px; font-weight:600}
 .emo-tabs button[aria-pressed=true]{background:var(--ink); color:var(--bg)}
-.emo-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(46px,1fr)); gap:2px; height:min(300px,40dvh); overflow-y:auto; align-content:start; overscroll-behavior:contain}
-.emo-grid button{display:grid; place-items:center; aspect-ratio:1; padding:0; border:0; border-radius:10px; background:none; font-size:26px; line-height:1}
+.emo-grid{display:grid; overflow:hidden}
+.emo-grid button{display:grid; place-items:center; padding:0; border:0; border-radius:10px; background:none; font-size:26px; line-height:1}
 .emo-grid button:hover{background:var(--soft)}
 .emo-grid img{width:32px; height:32px}
 .emo-own{display:flex; gap:8px}
-.shot{display:block; max-width:100%; max-height:46dvh; margin:0 auto 14px; border:1px solid var(--line); border-radius:8px; background:var(--canvas)}
-.shot-wait{display:grid; place-items:center; height:240px; color:var(--muted); font-size:13px}
+.shot{display:block; max-width:100%; max-height:max(110px,calc(100dvh - 330px)); margin:0 auto 12px; border:1px solid var(--line); border-radius:8px; background:var(--canvas)}
+.shot-wait{display:grid; place-items:center; height:min(240px,calc(100dvh - 330px)); color:var(--muted); font-size:13px}
 
 .toast{
   position:fixed; left:50%; bottom:28px; transform:translateX(-50%); z-index:50; display:flex; align-items:center; gap:12px;
@@ -224,6 +229,18 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
 }
 .toast button{flex:none; border:0; background:none; padding:2px 0; font-weight:700; text-decoration:underline; text-underline-offset:3px}
 
+@media (min-width:640px){
+  dialog.mid:has(.crop,.export){width:min(740px,calc(100vw - 24px))}
+  .crop,.export{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:22px; align-items:center}
+  .crop-view .crop-stage{width:min(100%,max(150px,calc(100dvh - 170px)))}
+  .crop-tools{margin-top:0}
+  .shot{max-height:max(110px,min(420px,calc(100dvh - 170px))); margin:0 auto}
+}
+@media (max-height:480px){
+  .dlg{padding:12px 16px 14px}
+  .dlg-foot{margin-top:8px}
+  .dlg-head{margin-bottom:4px}
+}
 @media (max-width:860px){
   .app{grid-template:auto minmax(0,1fr) minmax(0,42dvh) / minmax(0,1fr)}
   .app.off{grid-template-rows:auto minmax(0,1fr)}

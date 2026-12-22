@@ -23,7 +23,7 @@ function blankDoc(style = 'basic') {
 
 function newItem(kind, over = {}) {
   return Object.assign({
-    id: uid(), kind, x: 0, y: 0, name: '', showName: kind !== 'text',
+    id: uid(), kind, x: 0, y: 0, name: '', ns: 1, showName: kind !== 'text',
     size: 100, radius: kind === 'image' ? 50 : 0, border: 0, borderColor: '#111111', fill: '',
     group: '', tag: '',
     emoji: '', img: '', ar: 1, crop: { x: 0, y: 0, z: 1, r: 0, f: false },
@@ -101,7 +101,7 @@ function cleanDoc(raw) {
     if (typeof i.id === 'string' && /^\w{1,40}$/.test(i.id) && !seen.has(i.id)) n.id = i.id;
     seen.add(n.id);
     n.x = num(i.x, -4, 4, 0); n.y = num(i.y, -4, 4, 0);
-    n.name = str(i.name, 80); n.showName = bool(i.showName, n.showName);
+    n.name = str(i.name, 80); n.ns = num(i.ns, 0.4, 4, 1); n.showName = bool(i.showName, n.showName);
     n.size = num(i.size, 24, 600, 100); n.radius = num(i.radius, 0, 50, n.radius);
     n.border = num(i.border, 0, 40, 0); n.borderColor = hex(i.borderColor, '#111111'); n.fill = hex(i.fill);
     n.group = str(i.group, 40); n.tag = hex(i.tag);

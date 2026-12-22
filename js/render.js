@@ -273,6 +273,7 @@ function layoutBoard(ctx, d) {
   return L;
 }
 
+const nameSize = (base, it) => base * it.ns * Math.max(0.7, it.size / 100);
 const textMode = i => i.kind === 'text' && !i.fill;
 
 function itemBox(ctx, L, it) {
@@ -466,9 +467,10 @@ function drawBoard(ctx, d, o = {}) {
     }
     let bottom = b.y + b.h + it.border;
     if (it.showName && it.name) {
-      const n = block(ctx, { text: it.name, size: S.name, font: t.fonts.name, heavy: true, color: t.name, align: 'center', maxW: 240, stroke: t.plotBg, strokeW: S.name * 0.32, lh: 1.25 });
-      const r = paint(ctx, n, clamp(b.cx, n.w / 2 + 4, W - n.w / 2 - 4), bottom + 5);
-      b.name = r;
+      const ns = nameSize(S.name, it);
+      const n = block(ctx, { text: it.name, size: ns, font: t.fonts.name, heavy: true, color: t.name, align: 'center', maxW: Math.min(W * 0.8, Math.max(240, ns * 14)), stroke: t.plotBg, strokeW: ns * 0.32, lh: 1.25 });
+      const r = paint(ctx, hide('name.' + it.id) ? { ...n, stroke: '', alpha: 0.001 } : n, clamp(b.cx, n.w / 2 + 4, W - n.w / 2 - 4), bottom + ns * 0.28);
+      b.name = { ...r, b: n };
     }
     boxes.push({ id: it.id, it, ...b });
   }
