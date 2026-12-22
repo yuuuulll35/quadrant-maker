@@ -1005,7 +1005,7 @@ function lift() {
   if (over > 0) st.style.transform = `translateY(${-Math.ceil(over)}px)`;
 }
 window.visualViewport?.addEventListener('resize', lift);
-$('exportBtn').onclick = () => { settleField(); exportDialog(copy(doc)); };
+$('exportBtn').onclick = () => { settleField(); saveImage(copy(doc), $('exportBtn')); };
 
 const menu = $('fileMenu'), fileBtn = $('fileBtn');
 if (isMac) menu.querySelector('kbd').textContent = '⌘S';
