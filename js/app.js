@@ -6,7 +6,7 @@ const small = matchMedia('(max-width:860px)'), ZOOM_MAX = 6;
 const isMac = /Mac|iP(hone|ad|od)/.test(navigator.platform);
 
 let doc = exampleDoc();
-let selected = null, picked = null, tab = 'items', hover = null, guide = null, editing = null, zoom = 1, view = 0.5;
+let selected = null, picked = null, tab = 'style', hover = null, guide = null, editing = null, zoom = 1, view = 0.5;
 let scene = null;
 const past = [], future = [];
 let present = '';
@@ -17,8 +17,8 @@ const selItem = () => doc.items.find(i => i.id === selected) || null;
 
 let toastTimer;
 function toast(msg, action, fn) {
-  const t = $('toast');
-  t.replaceChildren(h('span', {}, msg), ...(action ? [h('button', { onclick: () => { t.hidden = true; fn(); } }, action)] : []));
+  const t = $('toast'), run = () => { t.hidden = true; fn(); };
+  t.replaceChildren(h('span', {}, msg), ...(action ? [fn === undo ? h('button', { class: 'back', 'aria-label': action, title: action, onclick: run }, svg('undo')) : h('button', { onclick: run }, action)] : []));
   const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
   host.append(t);
   t.hidden = false;
@@ -56,7 +56,8 @@ function render(full = true) {
   lens(bctx);
   bctx.save();
   if (cut) { bctx.beginPath(); bctx.rect(part.x * W / bw, part.y * H / bh, part.w * W / bw, part.h * H / bh); bctx.clip(); }
-  if (part && part.w > 0 && part.h > 0 && gesture?.moved && (gesture.kind === 'move' || gesture.kind === 'size')) drawMoving(part, opt, W / bw, H / bh);
+  const area = part || { x: 0, y: 0, w: bw, h: bh };
+  if (area.w > 0 && area.h > 0 && area.w * area.h <= 9e6 && (part || zoom <= 1)) drawLayers(area, opt, W / bw, H / bh);
   else scene = drawBoard(bctx, doc, opt);
   bctx.restore();
   if (cut) fullTimer = setTimeout(settle, 220);
@@ -67,53 +68,100 @@ function settle() {
   if (gesture?.moved && gesture.kind !== 'pan') { fullTimer = setTimeout(settle, 220); return; }
   render();
 }
-function drawMoving(part, opt, ux, uy) {
-  const g = gesture, i = doc.items.indexOf(g.it), key = [board.width, board.height, part.x, part.y, part.w, part.h, i].join();
-  const layer = fn => {
-    const c = document.createElement('canvas');
-    c.width = part.w; c.height = part.h;
-    const x = c.getContext('2d');
-    x.setTransform(1 / ux, 0, 0, 1 / uy, -part.x, -part.y);
-    fn(x);
-    return c;
-  };
-  if (g.key !== key) {
-    g.key = key;
-    g.under = layer(x => { g.base = drawBase(x, doc, opt); g.low = drawItems(x, doc, g.base.L, doc.items.slice(0, i), opt); });
-    g.high = [];
-    g.over = i < doc.items.length - 1 ? layer(x => { g.high = drawItems(x, doc, g.base.L, doc.items.slice(i + 1), opt); }) : null;
-  }
-  const { L, regions } = g.base, blit = c => bctx.drawImage(c, part.x * ux, part.y * uy, part.w * ux, part.h * uy);
-  blit(g.under);
-  const own = drawItems(bctx, doc, L, [g.it], opt);
-  if (g.over) blit(g.over);
-  scene = { L, regions, boxes: [...g.low, ...own, ...g.high] };
-  drawMarks(bctx, L, regions, scene.boxes, opt);
+const layers = { base: {}, all: {}, low: {}, high: {}, under: {} };
+let assetTurn = 0;
+function cached(slot, key, part, ux, uy, fn) {
+  const c = layers[slot];
+  if (c.key === key) return c;
+  c.cv = c.cv || document.createElement('canvas');
+  if (c.cv.width !== part.w || c.cv.height !== part.h) { c.cv.width = part.w; c.cv.height = part.h; }
+  const x = c.cv.getContext('2d');
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, part.w, part.h);
+  x.setTransform(1 / ux, 0, 0, 1 / uy, -part.x, -part.y);
+  c.key = '';
+  c.out = fn(x);
+  c.key = key;
+  return c;
 }
+function drawLayers(part, opt, ux, uy) {
+  const onItem = /^(item|name)\./.test(editing || ''), at = [board.width, board.height, part.x, part.y, part.w, part.h, assetTurn].join();
+  const { items, ...rest } = doc, listed = hasLegend(doc) ? items.map(({ x, y, ...i }) => i) : 0;
+  const base = cached('base', at + JSON.stringify([rest, listed, onItem ? null : editing]), part, ux, uy, x => drawBase(x, doc, opt));
+  const { L, regions } = base.out, t = L.t;
+  const env = at + JSON.stringify([L.W, L.H, L.cx, L.cy, L.pw, L.ph, t.fonts.name, t.name, t.plotBg, t.sizes.name, doc.emojiStyle, onItem ? editing : null]);
+  const own = (boxes, list) => boxes.map((b, i) => ({ ...b, it: list[i] }));
+  const make = (slot, key, list) => cached(slot, key, part, ux, uy, x => drawItems(x, doc, L, list, opt));
+  const lay = (x, c) => x.drawImage(c.cv, part.x * ux, part.y * uy, part.w * ux, part.h * uy);
+  const allKey = env + JSON.stringify(items), i = items.findIndex(k => k.id === selected);
+  let boxes;
+  if (i < 0 || layers.all.key === allKey) {
+    const all = make('all', allKey, items);
+    lay(bctx, base); lay(bctx, all);
+    boxes = own(all.out, items);
+  } else {
+    const low = items.slice(0, i), high = items.slice(i + 1);
+    const under = make('low', env + JSON.stringify(low), low), over = high.length ? make('high', env + JSON.stringify(high), high) : null;
+    if (gesture) lay(bctx, cached('under', base.key + under.key, part, ux, uy, x => { lay(x, base); lay(x, under); }));
+    else { lay(bctx, base); lay(bctx, under); }
+    boxes = [...own(under.out, low), ...drawItems(bctx, doc, L, [items[i]], opt)];
+    if (over) { lay(bctx, over); boxes.push(...own(over.out, high)); }
+    if (!gesture) cached('all', allKey, part, ux, uy, x => {
+      lay(x, under);
+      drawItems(x, doc, L, [items[i]], opt);
+      if (over) lay(x, over);
+      return boxes;
+    });
+  }
+  scene = { L, regions, boxes };
+  drawMarks(bctx, L, regions, boxes, opt);
+}
+const repaintAll = () => { assetTurn++; redraw(); };
 
 let fontTimer;
 function refreshFonts() {
   clearTimeout(fontTimer);
-  fontTimer = setTimeout(async () => { if (await ensureFonts(doc)) { if (gesture) gesture.key = ''; redraw(); drawChips(); } }, 100);
+  fontTimer = setTimeout(async () => { if (await ensureFonts(doc)) { repaintAll(); drawChips(); } }, 100);
 }
 
-let saveTimer, saveWarned = false;
+const LAST = 'quadrant-maker-last';
+let saveTimer, saveWarned = false, dirty = false;
 store.onfail = () => {
   if (saveWarned) return;
   saveWarned = true;
   toast('이 브라우저에 자동 저장할 수 없어요. 작업 저장으로 받아 두세요');
 };
 function autosave() {
+  dirty = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 350);
 }
 function flushSave() {
   clearTimeout(saveTimer);
-  store.putDoc(doc).catch(() => store.onfail());
+  if (!dirty && !inline) return;
+  dirty = false;
+  return keepSave(snapshot());
 }
-addEventListener('pagehide', flushSave);
+function keepSave(text) {
+  return store.putDoc(text).then(() => { try { localStorage.removeItem(LAST); } catch {} }, () => { dirty = true; store.onfail(); });
+}
+function snapshot() {
+  if (!inline) return JSON.stringify(doc);
+  const was = inline.get();
+  inline.set(inline.ta.value);
+  const text = JSON.stringify(doc);
+  inline.set(was);
+  return text;
+}
+function leave() {
+  if (!dirty && !inline) return;
+  if (store.db) try { localStorage.setItem(LAST, snapshot()); } catch {}
+  flushSave();
+}
+addEventListener('pagehide', leave);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leave(); });
 
-function live(fn) { fn(); redraw(); refreshFonts(); }
+function live(fn) { fn(); redraw(); refreshFonts(); autosave(); }
 function commit() {
   const now = JSON.stringify(doc);
   if (now === present) return;
@@ -132,6 +180,7 @@ function change(fn, repaint = true) {
 }
 function travel(from, to) {
   if (!from.length) return;
+  gesture = guide = null;
   endInline(false);
   to.push(present);
   present = from.pop();
@@ -145,7 +194,14 @@ function settleField() {
   commit();
 }
 function syncHistory() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
+function dropGesture() {
+  gesture = guide = null;
+  board.style.cursor = '';
+  doc = JSON.parse(present);
+  redraw(); panel();
+}
 function replaceDoc(d) {
+  gesture = guide = null;
   endInline(false);
   selected = picked = null;
   change(() => { doc = d; });
@@ -230,11 +286,18 @@ function toBoard(e) {
 }
 const toPlot = p => ({ x: (p.x - scene.L.cx) / (scene.L.pw / 2), y: (scene.L.cy - p.y) / (scene.L.ph / 2) });
 
+const isFull = () => {
+  if (doc.items.length < MAX_ITEMS) return false;
+  toast(`한 판에는 ${MAX_ITEMS}개까지 넣을 수 있어요`);
+  return true;
+};
 async function addImages(files, at) {
   const list = [...files].filter(f => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|avif|bmp|svg)$/i.test(f.name));
-  if (!list.length) return;
+  if (!list.length || isFull()) return;
+  if (list.length > 2) toast('이미지를 넣는 중이에요');
   let ok = 0, last = null;
   for (const f of list) {
+    if (ok && isFull()) break;
     try {
       const img = await importImage(f);
       const spot = at && !ok ? at : freeSpot();
@@ -258,6 +321,7 @@ function openCrop(item) {
 }
 function addEmoji() {
   drawer(false);
+  if (isFull()) return;
   emojiDialog(doc.emojiStyle, ch => {
     const it = newItem('emoji', { ...inherit('emoji'), emoji: ch, ...freeSpot() });
     selected = it.id; tab = 'items';
@@ -266,6 +330,7 @@ function addEmoji() {
 }
 function addText() {
   drawer(false);
+  if (isFull()) return;
   const it = newItem('text', { ...freeSpot(), color: T().name });
   selected = it.id; tab = 'items';
   change(() => doc.items.push(it));
@@ -274,14 +339,15 @@ function addText() {
 }
 function duplicate() {
   const it = selItem();
-  if (!it) return;
-  const c = { ...copy(it), id: uid(), x: clamp(it.x + 0.08, -4, 4), y: clamp(it.y - 0.08, -4, 4) };
+  if (!it || isFull()) return;
+  const c = { ...copy(it), id: uid(), x: clamp(it.x + 0.08, -40, 40), y: clamp(it.y - 0.08, -40, 40) };
   selected = c.id;
   change(() => doc.items.push(c));
 }
 function remove() {
   const it = selItem();
   if (!it) return;
+  gesture = guide = null;
   selected = null;
   change(() => { doc.items = doc.items.filter(i => i !== it); });
   toast('삭제했어요', '되돌리기', undo);
@@ -308,10 +374,10 @@ $('pickImage').addEventListener('change', async e => {
   e.target.value = '';
   if (!files.length) return;
   if (!filePurpose) return addImages(files);
-  const it = doc.items.find(i => i.id === filePurpose);
-  if (!it) return;
+  const target = filePurpose;
   try {
-    const img = await importImage(files[0]);
+    const img = await importImage(files[0]), it = doc.items.find(i => i.id === target);
+    if (!it) return;
     change(() => { it.img = img; it.crop = { x: 0, y: 0, z: 1, r: 0, f: false }; });
     openCrop(it);
   } catch { toast('이미지를 읽지 못했어요'); }
@@ -337,8 +403,10 @@ async function openWork(file) {
   try {
     const p = await unpackFile(await readAs(file, 'readAsText'));
     loadDialog(p, () => { replaceDoc(p.doc); toast('작업을 불러왔어요', '되돌리기', undo); }, () => {
-      change(() => p.doc.items.forEach(i => doc.items.push({ ...i, id: uid() })));
-      toast(`${p.doc.items.length}개를 추가했어요`);
+      const list = p.doc.items.slice(0, MAX_ITEMS - doc.items.length), left = p.doc.items.length - list.length;
+      if (!list.length) return isFull();
+      change(() => list.forEach(i => doc.items.push({ ...i, id: uid() })));
+      toast(`${list.length}개를 추가했어요` + (left ? `. ${left}개는 ${MAX_ITEMS}개를 넘어 빠졌어요` : ''));
     });
   } catch { toast('사분면 메이커에서 저장한 파일이 아니에요'); }
 }
@@ -529,7 +597,7 @@ function placeFloat() {
   const kind = b ? b.it.kind + (b.name ? ' named' : '') + (small.matches ? ' small' : '') : (HEAD.includes(picked) ? 'head' : 'label') + (T().pos[picked] ? ' moved' : '') + (getPath(picked) ? '' : ' empty');
   if (floatBar.dataset.kind !== kind) {
     floatBar.dataset.kind = kind;
-    const btn = (icon, name, fn) => h('button', { type: 'button', 'aria-label': name, title: name, onclick: fn }, icon.startsWith('가') ? icon : svg(icon));
+    const btn = (icon, name, fn) => h('button', { type: 'button', 'aria-label': icon.startsWith('가') ? `${icon} ${name}` : name, title: name, onclick: fn }, icon.startsWith('가') ? icon : svg(icon));
     const word = b?.name ? '이름' : '글씨', sizes = [btn('가−', word + ' 작게', () => scaleText(1 / 1.1)), btn('가+', word + ' 크게', () => scaleText(1.1))];
     if (!b) floatBar.replaceChildren(btn('edit', '글자 고치기', () => { const r = scene.regions.find(r => r.path === picked); if (r) startInline(r); }), ...sizes,
       ...(HEAD.includes(picked) ? ALIGNS.map(([v, n]) => btn(v, n + ' 정렬', () => setAlign(v))) : []),
@@ -583,7 +651,7 @@ function editName(it) {
 function openInline(r, get, set, key) {
   endInline(true);
   editing = key; hover = null;
-  const ta = h('textarea', { class: 'inline', rows: 1, value: get(), 'aria-label': '문구 입력', spellcheck: 'false' });
+  const ta = h('textarea', { class: 'inline', rows: 1, value: get(), 'aria-label': '문구 입력', spellcheck: 'false', maxlength: key.startsWith('name.') ? 80 : key.startsWith('ticks.') ? 60 : 400 });
   const place = () => {
     const real = r.size * view, fs = Math.max(16, real), k = real / fs, unit = fs / r.size;
     bctx.font = fontCss(r.font, r.size, r.heavy);
@@ -617,7 +685,7 @@ function openInline(r, get, set, key) {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); endInline(true); board.focus(); }
   });
   ta.addEventListener('blur', () => endInline(true));
-  inline = { ta, set, place };
+  inline = { ta, get, set, place };
   paper.append(ta);
   place();
   ta.focus({ preventScroll: true });
@@ -631,7 +699,7 @@ function endInline(keep) {
   inline = null; editing = null;
   lift();
   ta.remove();
-  if (!keep) return redraw();
+  if (!keep) { autosave(); return redraw(); }
   change(() => set(v), false);
   $('pane').querySelectorAll('input[type=text],textarea').forEach(e => { if (e.sync) e.sync(); });
   drawChips();
@@ -701,11 +769,23 @@ function gradRow(name, get, set, slot) {
     on ? pick('위쪽 색', () => t.grad[slot], v => { t.grad[slot] = v; }) : null, pick(on ? '아래쪽 색' : '색', get, set));
 }
 
+const chipCache = new Map();
+function chipCanvas(id) {
+  if (!chipCache.has(id)) chipCache.set(id, h('canvas', { width: 96, height: 96, 'aria-hidden': 'true' }));
+  return chipCache.get(id);
+}
 function drawChips() {
+  if (chipCache.size > MAX_ITEMS * 2) for (const id of chipCache.keys()) if (!doc.items.some(i => i.id === id)) chipCache.delete(id);
+  const byId = new Map(doc.items.map(i => [i.id, i]));
   document.querySelectorAll('#pane .chip').forEach(b => {
-    const it = doc.items.find(i => i.id === b.dataset.id);
+    const it = byId.get(b.dataset.id);
     if (!it || !scene) return;
-    const cv = b.firstChild, c = cv.getContext('2d'), s = 88;
+    b.lastChild.textContent = it.kind === 'text' ? it.text || '글자' : it.name || '이름 없음';
+    const { id, x, y, name, ns, showName, group, tag, border, borderColor, ...looks } = it, key = JSON.stringify([looks, !!border, doc.emojiStyle, T().fonts.name, assetTurn]);
+    const cv = b.firstChild;
+    if (cv.look === key) return;
+    cv.look = key;
+    const c = cv.getContext('2d'), s = 88;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, 96, 96);
     if (textMode(it)) {
@@ -715,7 +795,6 @@ function drawChips() {
       const ar = it.kind === 'image' ? it.ar : 1, w = s * Math.min(1, ar), hh = s * Math.min(1, 1 / ar);
       drawShape(c, doc, scene.L, { ...it, border: 0 }, (96 - w) / 2, (96 - hh) / 2, w, hh, 1, s / it.size);
     }
-    b.lastChild.textContent = it.kind === 'text' ? it.text || '글자' : it.name || '이름 없음';
   });
 }
 
@@ -729,7 +808,7 @@ function itemPanel() {
   const named = doc.items.filter(i => i.kind !== 'text'), allOn = named.length && named.every(i => i.showName);
   out.push(sec(`목록 ${doc.items.length || ''}`, named.length ? h('button', { class: 'btn small plain', onclick: () => change(() => named.forEach(i => { i.showName = !allOn; })) }, allOn ? '이름 모두 숨기기' : '이름 모두 보이기') : null,
     doc.items.length ? h('div', { class: 'chips' }, doc.items.map(i => h('button', { type: 'button', class: 'chip', 'data-id': i.id, 'aria-pressed': String(i.id === selected), onclick: () => select(i.id === selected ? null : i.id) },
-      h('canvas', { width: 96, height: 96, 'aria-hidden': 'true' }), h('span'))))
+      chipCanvas(i.id), h('span'))))
       : h('div', { class: 'empty' }, '이미지나 아이콘을 넣고 판 위에서 끌어 옮기세요')));
   return out;
 }
@@ -748,19 +827,22 @@ function itemEditor(it) {
       toggle('이름 표시', () => it.showName, v => { it.showName = v; }),
       it.showName ? slider('이름 크기 %', () => Math.round(it.ns * 100), v => { it.ns = v / 100; }, 40, 400) : null);
     kids.push(slider(isText ? '도형 크기' : '크기', () => it.size, v => { it.size = v; }, 24, 600));
-    kids.push(row('모양', segment([[0, '네모'], [50, '동그라미']], () => it.radius, v => change(() => { it.radius = v; }), '모양')));
-    kids.push(slider('모서리', () => it.radius, v => { it.radius = v; }, 0, 50));
-    kids.push(slider('외곽선', () => it.border, v => { it.border = v; }, 0, 40));
+    const framed = it.kind !== 'emoji' || !!it.fill || !!it.border;
+    if (framed) kids.push(row('모양', segment([[0, '네모'], [50, '동그라미']], () => it.radius, v => change(() => { it.radius = v; }), '모양')));
+    if (framed) kids.push(slider('모서리', () => it.radius, v => { it.radius = v; }, 0, 50));
+    const edge = slider('외곽선', () => it.border, v => { it.border = v; }, 0, 40);
+    edge.addEventListener('change', () => { if (it.kind === 'emoji' && framed !== (!!it.fill || !!it.border)) panel(); });
+    kids.push(edge);
     kids.push(row('외곽선 색', colors('외곽선 색', () => it.borderColor, v => { it.borderColor = v; if (!it.border) it.border = 4; }, { repaint: !it.border })));
   }
-  kids.push(row('배경색', colors('배경색', () => it.fill, v => { it.fill = v; }, { none: true, repaint: isText })));
-  if (!isText) {
+  kids.push(row('배경색', colors('배경색', () => it.fill, v => { it.fill = v; }, { none: true, repaint: it.kind !== 'image' })));
+  if (!isText && hasLegend(doc)) {
     const groups = [...new Set(doc.items.map(i => i.group).filter(Boolean))];
     kids.push(more('group', '목록 분류',
       h('datalist', { id: 'groups' }, groups.map(g => h('option', { value: g }))),
       h('div', { class: 'row' }, h('span', { class: 'lb' }, '묶음'), field('묶음', () => it.group, v => { it.group = v; }, { line: true, hint: '예: 디저트', max: 40, list: 'groups' })),
       row('표시 색', colors('표시 색', () => it.tag, v => { it.tag = v; }, { none: true, colors: ['#F28CB8', '#4AA3F0', '#F5A524', '#46A758', '#8E4EC6'] })),
-      h('p', { class: 'hint' }, T().legend ? '판 위쪽 캐릭터 목록에 묶어서 보여요.' : '스타일에서 상단 캐릭터 목록을 켜면 묶어서 보여요.')));
+      h('p', { class: 'hint' }, '판 위쪽 캐릭터 목록에 묶어서 보여요.')));
   }
   const acts = [];
   if (it.kind === 'image') acts.push(h('button', { class: 'btn small', onclick: () => openCrop(it) }, '자르기 · 확대'), h('button', { class: 'btn small', onclick: () => swapImage(it) }, '이미지 바꾸기'));
@@ -803,7 +885,7 @@ const LOOKS = {
   clean: '<rect width="120" height="96" fill="#EFEFEF"/><rect x="18" y="6" width="84" height="13" rx="3" fill="#fff"/><g fill="#C9CEDB"><circle cx="28" cy="12.5" r="3"/><circle cx="38" cy="12.5" r="3"/><circle cx="48" cy="12.5" r="3"/><circle cx="66" cy="12.5" r="3"/><circle cx="76" cy="12.5" r="3"/></g><rect x="20" y="26" width="80" height="60" fill="#fff" stroke="#111" stroke-width="2.6"/><path d="M20 56H100M60 26V86" stroke="#C4C4C4" stroke-dasharray="3 2.5"/><g fill="#D3D9E9"><rect x="33" y="40" width="24" height="5"/><rect x="63" y="40" width="20" height="5"/><rect x="39" y="67" width="18" height="5"/><rect x="63" y="67" width="26" height="5"/></g><circle cx="88" cy="35" r="5" fill="#F5B97A"/><circle cx="30" cy="74" r="5" fill="#8DB6EE"/>'
 };
 function stylePanel() {
-  const t = T();
+  const t = T(), quadText = doc.heads || doc.subs, tickText = !!doc.center || [...doc.ticks.above, ...doc.ticks.below].some(Boolean);
   const look = (k, name) => {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.setAttribute('viewBox', '0 0 120 96'); s.innerHTML = LOOKS[k];
@@ -816,23 +898,24 @@ function stylePanel() {
   };
   return [
     sec('디자인', null, h('div', { class: 'looks' }, look('basic', '기본형'), look('clean', '깔끔형')),
-      h('div', { class: 'under' },
-      toggle('상단 캐릭터 목록', () => t.legend, v => { t.legend = v; }),
-      t.legend ? toggle('총 인원', () => t.count, v => { t.count = v; }) : null)),
+      doc.style === 'clean' ? h('div', { class: 'under' },
+        toggle('상단 캐릭터 목록', () => t.legend, v => { t.legend = v; }),
+        t.legend ? toggle('총 인원', () => t.count, v => { t.count = v; }) : null) : null),
     sec('비율', null, segment(Object.keys(RATIOS).map(k => [k, k]), () => t.ratio, v => change(() => { t.ratio = v; }), '비율')),
     sec('글꼴', h('button', { class: 'btn small', onclick: () => pickFont(setAllFonts) }, '글꼴 첨부'),
       fontRow('title', '제목'), fontRow('desc', '설명 · 출처'), fontRow('board', '축 · 사분면'), fontRow('name', '캐릭터 이름')),
     sec('글자 크기', null,
       slider('제목', () => t.sizes.title, v => { t.sizes.title = v; }, 20, 120),
       slider('축', () => t.sizes.axis, v => { t.sizes.axis = v; }, 14, 80),
-      slider('사분면', () => t.sizes.quad, v => { t.sizes.quad = v; }, 14, 90),
+      quadText || tickText ? slider(quadText ? '사분면' : '눈금', () => t.sizes.quad, v => { t.sizes.quad = v; }, 14, 90) : null,
       slider('캐릭터 이름', () => t.sizes.name, v => { t.sizes.name = v; }, 10, 48)),
     sec('글자 색', null,
       gradRow('제목', () => t.title, v => { t.title = v; }, 'title'),
-      gradRow('사분면', () => t.quad, v => { t.quad = v; }, 'quad'),
+      quadText ? gradRow('사분면', () => t.quad, v => { t.quad = v; }, 'quad') : null,
       [['top', '위 축'], ['bottom', '아래 축'], ['left', '왼쪽 축'], ['right', '오른쪽 축']].map(([k, n]) => gradRow(n, () => t.axis[k], v => { t.axis[k] = v; }, k)),
       h('div', { class: 'two' },
-        well('설명', () => t.desc, v => { t.desc = v; }), well('출처', () => t.credit, v => { t.credit = v; }), well('이름', () => t.name, v => { t.name = v; }), well('눈금', () => t.tick, v => { t.tick = v; }))),
+        doc.desc ? well('설명', () => t.desc, v => { t.desc = v; }) : null, doc.credit ? well('출처', () => t.credit, v => { t.credit = v; }) : null,
+        well('이름', () => t.name, v => { t.name = v; }), tickText ? well('눈금', () => t.tick, v => { t.tick = v; }) : null)),
     sec('판 색', null, h('div', { class: 'two' },
       well('바탕', () => t.bg, v => { t.bg = v; }), well('판', () => t.plotBg, v => { t.plotBg = v; }), well('선', () => t.line, v => { t.line = v; }))),
     sec('표시', null,
@@ -855,7 +938,9 @@ function dropFont(key) {
 let shownTab = null;
 function panel() {
   const pane = $('pane'), keep = shownTab === tab ? pane.scrollTop : 0;
-  document.querySelectorAll('.tabs button').forEach(b => {
+  const el = document.activeElement, sameName = e => e.getAttribute('aria-label') || e.closest('label')?.textContent || e.textContent;
+  const back = pane.contains(el) && el.matches('button,summary,input[type=checkbox],input[type=range]') ? { tag: el.tagName, type: el.type, name: sameName(el) } : null;
+  document.querySelectorAll('.tabs [role=tab]').forEach(b => {
     const on = b.dataset.tab === tab;
     b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1;
   });
@@ -863,6 +948,7 @@ function panel() {
   pane.replaceChildren(...({ items: itemPanel, board: boardPanel, style: stylePanel }[tab])().flat(2).filter(Boolean));
   pane.querySelectorAll('textarea').forEach(grow);
   pane.scrollTop = keep;
+  if (back) [...pane.querySelectorAll(back.tag)].find(e => e.type === back.type && sameName(e) === back.name)?.focus({ preventScroll: true });
   shownTab = tab;
   if (!scene) render();
   drawChips();
@@ -874,7 +960,7 @@ document.querySelector('.tabs').addEventListener('click', e => {
 document.querySelector('.tabs').addEventListener('keydown', e => {
   const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
   if (!d) return;
-  const all = ['items', 'board', 'style'];
+  const all = ['style', 'board', 'items'];
   tab = all[(all.indexOf(tab) + d + 3) % 3];
   panel();
   $('tab-' + tab).focus();
@@ -929,10 +1015,12 @@ function toggleMenu(open) {
   if (open) menu.querySelector('button').focus();
 }
 fileBtn.onclick = () => toggleMenu(menu.hidden);
-document.addEventListener('pointerdown', e => { if (!menu.hidden && !e.target.closest('.menu-wrap')) toggleMenu(false); });
+document.addEventListener('pointerdown', e => { if (!menu.hidden && !e.target.closest('.menu-wrap,.tour')) toggleMenu(false); });
 menu.addEventListener('keydown', e => {
   const all = [...menu.querySelectorAll('button')], i = all.indexOf(document.activeElement);
   if (e.key === 'Escape') { toggleMenu(false); fileBtn.focus(); }
+  if (e.key === 'Tab') toggleMenu(false);
+  if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); all.at(e.key === 'Home' ? 0 : -1).focus(); }
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus(); }
 });
 const startBlank = () => {
@@ -947,6 +1035,7 @@ menu.addEventListener('click', e => {
   if (!act) return;
   toggleMenu(false);
   if (act === 'new') startBlank();
+  if (act === 'guide') tour();
   if (act === 'open') $('pickFile').click();
   if (act === 'save') saveWork();
   if (act === 'example') { replaceDoc(exampleDoc(doc.style)); toast('예시를 열었어요', '되돌리기', undo); }
@@ -955,6 +1044,11 @@ menu.addEventListener('click', e => {
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return;
+  if (gesture?.moved && gesture.kind !== 'pan') {
+    if (e.key === 'Escape') dropGesture();
+    if (!['Shift', 'Alt', 'Control', 'Meta'].includes(e.key)) e.preventDefault();
+    return;
+  }
   const cmd = e.ctrlKey || e.metaKey, typing = e.target.matches?.('input:not([type=range]):not([type=checkbox]):not([type=color]),textarea,select'), key = e.key.toLowerCase();
   if (cmd && key === 's') { e.preventDefault(); return saveWork(); }
   if (e.key === 'Escape' && small.matches && $('app').classList.contains('open')) return drawer(false);
@@ -1018,13 +1112,36 @@ addEventListener('drop', e => {
 });
 
 let chipTimer;
-addEventListener('assetready', () => { if (gesture) gesture.key = ''; redraw(); clearTimeout(chipTimer); chipTimer = setTimeout(drawChips, 60); });
+document.fonts.addEventListener?.('loadingdone', repaintAll);
+addEventListener('online', () => {
+  for (const [ch, e] of emojiCache) if (e.failed) emojiCache.delete(ch);
+  repaintAll(); refreshFonts();
+});
+addEventListener('assetready', () => { repaintAll(); clearTimeout(chipTimer); chipTimer = setTimeout(drawChips, 60); });
 new ResizeObserver(redraw).observe($('stage'));
 
+function onlyTab() {
+  if (!navigator.locks) return Promise.resolve(true);
+  const hold = () => new Promise(() => {}), ask = () => new Promise(ok => {
+    navigator.locks.request('quadrant-maker', { ifAvailable: true }, l => { ok(!!l); return l ? hold() : null; }).catch(() => ok(true));
+  });
+  return within(ask().then(async mine => {
+    if (mine) return true;
+    await new Promise(r => setTimeout(r, 250));
+    if (await ask()) return true;
+    navigator.locks.request('quadrant-maker', hold).catch(() => {});
+    return false;
+  }), 2000).then(v => v !== undefined && v);
+}
+
 (async () => {
+  loadFontCss('pretendard');
   await store.open();
-  let saved = null;
-  try { saved = await store.load(); } catch {}
+  let saved = null, last = null;
+  const alone = await onlyTab();
+  try { last = localStorage.getItem(LAST); } catch {}
+  try { saved = await store.load(last, alone); } catch {}
+  if (last && saved) keepSave(JSON.stringify(saved));
   if (saved && isOldExample(saved)) saved = null;
   if (saved) doc = saved;
   present = JSON.stringify(doc);
@@ -1032,5 +1149,10 @@ new ResizeObserver(redraw).observe($('stage'));
   panel();
   render();
   refreshFonts();
-  if (!saved) toast('예시를 열어 뒀어요. 끌어서 옮겨 보세요', '빈 판으로 시작', startBlank);
+  $('app').inert = false;
+  if (!alone) toast('다른 탭에서도 열려 있어요. 나중에 고친 탭의 내용이 남아요');
+  else if (!saved) {
+    const hello = () => toast('예시를 열어 뒀어요. 끌어서 옮겨 보세요', '빈 판으로 시작', startBlank);
+    tourSeen() ? hello() : tour(hello);
+  }
 })();
