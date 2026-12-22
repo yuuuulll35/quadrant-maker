@@ -178,13 +178,14 @@ function fontDialog(current, onPick, onDelete) {
   list.querySelector('[data-on]')?.scrollIntoView({ block: 'center' });
 }
 
-function download(blob, name) {
+async function download(blob, name) {
   const url = URL.createObjectURL(blob);
   const a = h('a', { href: url, download: name });
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
 }
 const fileName = d => (d.title.replace(/[\\/:*?"<>|\n\r\t.]+/g, ' ').trim().slice(0, 40) || '사분면');
 
@@ -202,7 +203,7 @@ function exportDialog(d) {
   let scale = 2, type = 'image/png', blob = null, url = '', run = 0;
   const view = h('div'), size = h('p', { class: 'hint' });
   const name = () => fileName(d) + (type === 'image/png' ? '.png' : '.jpg');
-  const save = h('button', { class: 'btn primary', disabled: true, onclick: () => { download(blob, name()); toast('이미지를 저장했어요'); } }, '저장');
+  const save = h('button', { class: 'btn primary', disabled: true, onclick: async () => { if (await download(blob, name())) toast('이미지를 저장했어요'); } }, '저장');
   const share = h('button', { class: 'btn', hidden: true, onclick: () => navigator.share({ files: [new File([blob], name(), { type })] }).catch(() => {}) }, '공유');
   const make = async () => {
     const me = ++run;
@@ -233,9 +234,8 @@ function exportDialog(d) {
 
 function saveDialog(d) {
   const mine = [...usedAssets(d).fonts].filter(id => assets.fonts.has(id));
-  const go = withFonts => {
-    download(new Blob([packFile(d, withFonts)], { type: 'application/json' }), fileName(d) + '.json');
-    toast('작업 파일을 저장했어요');
+  const go = async withFonts => {
+    if (await download(new Blob([packFile(d, withFonts)], { type: 'application/json' }), fileName(d) + '.json')) toast('작업 파일을 저장했어요');
   };
   if (!mine.length) return go(false);
   const box = h('input', { type: 'checkbox', class: 'sw-toggle', checked: true });

@@ -4,7 +4,7 @@ const GF = 'https://fonts.googleapis.com/css2?display=swap&family=';
 const EMOJI_CDN = 'https://cdn.jsdelivr.net/npm/@lobehub/fluent-emoji-3d@1.1.0/assets/';
 
 const FONTS = {
-  pretendard: { name: '프리텐다드', family: 'Pretendard Variable', bold: 800, css: 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css' },
+  pretendard: { name: '프리텐다드', family: 'Pretendard Variable', bold: 800, css: 'https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css' },
   notosans: { name: '노토 산스', family: 'Noto Sans KR', bold: 700, css: GF + 'Noto+Sans+KR:wght@400;700' },
   plex: { name: 'IBM 플렉스 산스', family: 'IBM Plex Sans KR', bold: 700, css: GF + 'IBM+Plex+Sans+KR:wght@400;700' },
   dohyeon: { name: '도현', family: 'Do Hyeon', bold: 400, css: GF + 'Do+Hyeon' },

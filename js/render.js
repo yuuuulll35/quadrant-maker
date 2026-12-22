@@ -48,11 +48,11 @@ async function ensureFonts(d) {
 }
 
 const emojiCache = new Map();
-const emojiUrl = (ch, addVs) => {
+function emojiUrl(ch, addVs) {
   const cps = [...ch].map(c => c.codePointAt(0).toString(16));
   if (addVs) cps.push('fe0f');
   return EMOJI_CDN + cps.join('-') + '.webp';
-};
+}
 function emojiAsset(ch) {
   let e = emojiCache.get(ch);
   if (!e) {
