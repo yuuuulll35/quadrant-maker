@@ -586,6 +586,13 @@ scroller.addEventListener('wheel', e => {
   e.preventDefault();
   setZoom(zoom * Math.exp(-clamp(e.deltaY, -60, 60) * 0.006), toBoard(e), e);
 }, { passive: false });
+let trackpad = null;
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(type, e => {
+  e.preventDefault();
+  if (isIOS || !scroller.contains(e.target)) return;
+  if (type === 'gesturestart') trackpad = { zoom, at: toBoard(e) };
+  else if (trackpad && type === 'gesturechange') setZoom(trackpad.zoom * e.scale, trackpad.at, e);
+}, { passive: false });
 
 const HEAD = ['title', 'desc', 'credit'], ALIGNS = [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']];
 const FLOAT = {
@@ -1149,7 +1156,7 @@ function onlyTab() {
   panel();
   render();
   refreshFonts();
-  $('app').inert = false;
+  $('app').removeAttribute('inert');
   if (!alone) toast('이 사이트가 다른 탭에도 열려 있어요. 한쪽 내용이 사라질 수 있으니 한 탭에서만 고쳐 주세요');
   else if (!saved) {
     const hello = () => toast('지금 보이는 건 예시예요. 마음대로 고쳐 보세요', '빈 판으로 시작', startBlank);

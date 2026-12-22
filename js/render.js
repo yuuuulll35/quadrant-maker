@@ -165,7 +165,7 @@ function wrap(ctx, text, maxW) {
   const out = [];
   for (const para of text.split('\n')) {
     let line = '';
-    for (const word of para.split(/(?<=\s)/)) {
+    for (const word of para.match(/\S*\s|\S+/g) || ['']) {
       if (ctx.measureText((line + word).trimEnd()).width <= maxW) { line += word; continue; }
       if (line) { out.push(line.trimEnd()); line = ''; }
       for (const ch of word) {
