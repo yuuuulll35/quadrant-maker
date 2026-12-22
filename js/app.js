@@ -27,32 +27,74 @@ function toast(msg, action, fn) {
 }
 document.addEventListener('close', e => { if (e.target.contains($('toast'))) document.body.append($('toast')); }, true);
 
-let frame = 0;
+let frame = 0, fullTimer = 0, zoomTimer = 0;
 function redraw() {
-  if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(); });
+  if (!frame) frame = requestAnimationFrame(() => { frame = 0; render(false); });
 }
-function render() {
-  const [W, H] = RATIOS[T().ratio];
-  const st = $('stage');
-  const cs = getComputedStyle(scroller), padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
-  const fit = Math.max(0.1, Math.min((st.clientWidth - padX) / W, (st.clientHeight - padY) / H));
-  view = fit * zoom;
+function fitView() {
+  const [W, H] = RATIOS[T().ratio], st = $('stage'), cs = getComputedStyle(scroller);
+  const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  view = Math.max(0.1, Math.min((st.clientWidth - padX) / W, (st.clientHeight - padY) / H)) * zoom;
   $('zoomOut').disabled = zoom <= 1; $('zoomIn').disabled = zoom >= ZOOM_MAX;
-  const dpr = Math.min(3, devicePixelRatio || 1), px = Math.min(view * dpr, small.matches ? 2 : 3), bw = Math.round(W * px), bh = Math.round(H * px);
-  if (board.width !== bw || board.height !== bh) { board.width = bw; board.height = bh; }
   const cw = Math.round(W * view) + 'px', ch = Math.round(H * view) + 'px';
   if (board.style.width !== cw) board.style.width = cw;
   if (board.style.height !== ch) board.style.height = ch;
-  bctx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
-  scene = drawBoard(bctx, doc, { edit: true, px, ui: 1 / view, selected, picked, hover, editing, guide });
+  return [W, H];
+}
+function visiblePart(bw, bh) {
+  const b = board.getBoundingClientRect(), s = scroller.getBoundingClientRect(), k = bw / b.width;
+  const x = clamp(Math.floor((s.left - b.left) * k), 0, bw), y = clamp(Math.floor((s.top - b.top) * k), 0, bh);
+  return { x, y, w: clamp(Math.ceil((s.right - b.left) * k), 0, bw) - x, h: clamp(Math.ceil((s.bottom - b.top) * k), 0, bh) - y };
+}
+function render(full = true) {
+  const [W, H] = fitView(), dpr = Math.min(3, devicePixelRatio || 1), px = Math.min(view * dpr, small.matches ? 2 : 3), bw = Math.round(W * px), bh = Math.round(H * px);
+  if (board.width !== bw || board.height !== bh) { board.width = bw; board.height = bh; full = true; }
+  const opt = { edit: true, px, ui: 1 / view, selected, picked, hover, editing, guide }, part = full ? null : visiblePart(bw, bh);
+  const cut = part && part.w > 0 && part.h > 0 && (part.w < bw || part.h < bh);
+  clearTimeout(fullTimer); fullTimer = 0;
+  const lens = c => c.setTransform(bw / W, 0, 0, bh / H, 0, 0);
+  lens(bctx);
+  bctx.save();
+  if (cut) { bctx.beginPath(); bctx.rect(part.x * W / bw, part.y * H / bh, part.w * W / bw, part.h * H / bh); bctx.clip(); }
+  if (part && part.w > 0 && part.h > 0 && gesture?.moved && (gesture.kind === 'move' || gesture.kind === 'size')) drawMoving(part, opt, W / bw, H / bh);
+  else scene = drawBoard(bctx, doc, opt);
+  bctx.restore();
+  if (cut) fullTimer = setTimeout(settle, 220);
   if (inline) inline.place();
   placeFloat();
+}
+function settle() {
+  if (gesture?.moved && gesture.kind !== 'pan') { fullTimer = setTimeout(settle, 220); return; }
+  render();
+}
+function drawMoving(part, opt, ux, uy) {
+  const g = gesture, i = doc.items.indexOf(g.it), key = [board.width, board.height, part.x, part.y, part.w, part.h, i].join();
+  const layer = fn => {
+    const c = document.createElement('canvas');
+    c.width = part.w; c.height = part.h;
+    const x = c.getContext('2d');
+    x.setTransform(1 / ux, 0, 0, 1 / uy, -part.x, -part.y);
+    fn(x);
+    return c;
+  };
+  if (g.key !== key) {
+    g.key = key;
+    g.under = layer(x => { g.base = drawBase(x, doc, opt); g.low = drawItems(x, doc, g.base.L, doc.items.slice(0, i), opt); });
+    g.high = [];
+    g.over = i < doc.items.length - 1 ? layer(x => { g.high = drawItems(x, doc, g.base.L, doc.items.slice(i + 1), opt); }) : null;
+  }
+  const { L, regions } = g.base, blit = c => bctx.drawImage(c, part.x * ux, part.y * uy, part.w * ux, part.h * uy);
+  blit(g.under);
+  const own = drawItems(bctx, doc, L, [g.it], opt);
+  if (g.over) blit(g.over);
+  scene = { L, regions, boxes: [...g.low, ...own, ...g.high] };
+  drawMarks(bctx, L, regions, scene.boxes, opt);
 }
 
 let fontTimer;
 function refreshFonts() {
   clearTimeout(fontTimer);
-  fontTimer = setTimeout(async () => { if (await ensureFonts(doc)) { redraw(); drawChips(); } }, 100);
+  fontTimer = setTimeout(async () => { if (await ensureFonts(doc)) { if (gesture) gesture.key = ''; redraw(); drawChips(); } }, 100);
 }
 
 let saveTimer, saveWarned = false;
@@ -455,12 +497,19 @@ function setZoom(z, at, to) {
   to = to || { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
   at = at || toBoard(to);
   zoom = clamp(z, 1, ZOOM_MAX);
-  render();
+  fitView();
+  placeFloat();
+  if (inline) inline.place();
+  clearTimeout(zoomTimer);
+  zoomTimer = setTimeout(render, 130);
   const p = board.getBoundingClientRect();
   scroller.scrollLeft += p.left + at.x * view - to.clientX;
   scroller.scrollTop += p.top + at.y * view - to.clientY;
 }
-scroller.addEventListener('scroll', () => { if (small.matches && scene) placeFloat(); });
+scroller.addEventListener('scroll', () => {
+  if (fullTimer && !pinch) render();
+  else if (small.matches && scene) placeFloat();
+});
 $('zoomIn').onclick = () => setZoom(zoom * 1.3);
 $('zoomOut').onclick = () => setZoom(zoom / 1.3);
 $('zoomFit').onclick = () => setZoom(1);
@@ -603,19 +652,19 @@ function slider(name, get, set, min, max, step = 1) {
   r.addEventListener('change', commit);
   n.addEventListener('input', () => { if (n.value !== '' && +n.value >= min && +n.value <= max) { r.value = n.value; live(() => set(+n.value)); } });
   n.addEventListener('change', () => { const v = clamp(+n.value || min, min, max); r.value = n.value = v; live(() => set(v)); commit(); });
-  return row(name, r, n);
+  return row(name, r, fitted(n));
 }
 function toggle(name, get, set) {
   return h('label', { class: 'row' }, h('span', { class: 'lb' }, name), h('input', { type: 'checkbox', class: 'sw-toggle', role: 'switch', checked: get(), onchange: e => change(() => set(e.target.checked)) }));
 }
-function grow(ta) { ta.style.height = 'auto'; if (ta.scrollHeight) ta.style.height = ta.scrollHeight + 2 + 'px'; }
+function grow(ta) { ta.style.height = 'auto'; if (ta.scrollHeight) ta.style.height = ta.scrollHeight + 2 + 'px'; if (isIOS) ta.style.marginBottom = -0.15625 * ta.offsetHeight + 'px'; }
 function field(label, get, set, opt = {}) {
   const e = opt.line ? h('input', { type: 'text', value: get(), placeholder: opt.hint, 'aria-label': label, maxlength: opt.max || 80, list: opt.list })
     : h('textarea', { rows: 1, value: get(), placeholder: opt.hint, 'aria-label': label, maxlength: 400 });
   e.addEventListener('input', () => { if (!opt.line) grow(e); live(() => set(e.value)); });
   e.addEventListener('change', () => { commit(); drawChips(); });
   e.sync = () => { e.value = get(); if (!opt.line) grow(e); };
-  return e;
+  return fitted(e);
 }
 const stacked = (label, el) => h('label', { class: 'stackf' }, h('span', { class: 'lb' }, label), el);
 function colors(label, get, set, opt = {}) {
@@ -969,7 +1018,7 @@ addEventListener('drop', e => {
 });
 
 let chipTimer;
-addEventListener('assetready', () => { redraw(); clearTimeout(chipTimer); chipTimer = setTimeout(drawChips, 60); });
+addEventListener('assetready', () => { if (gesture) gesture.key = ''; redraw(); clearTimeout(chipTimer); chipTimer = setTimeout(drawChips, 60); });
 new ResizeObserver(redraw).observe($('stage'));
 
 (async () => {

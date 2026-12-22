@@ -20,6 +20,10 @@ const svg = name => {
   return s;
 };
 
+const isIOS = /iP(hone|ad|od)/.test(navigator.platform) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (isIOS) document.documentElement.classList.add('ios');
+const fitted = e => h('span', { class: 'fit' }, e);
+
 function openDialog(title, body, foot, kind = '') {
   const close = () => dlg.close();
   const dlg = h('dialog', { 'aria-label': title, class: kind },
@@ -91,8 +95,17 @@ function cropDialog(item, onApply) {
     const g = geom();
     s.crop.x = g.dx / f.w; s.crop.y = g.dy / f.h;
   };
+  const tile = h('canvas', { width: 40, height: 40 }), tc = tile.getContext('2d');
+  tc.fillStyle = '#FFFFFF'; tc.fillRect(0, 0, 40, 40);
+  tc.fillStyle = '#EDEDED'; tc.fillRect(20, 0, 20, 20); tc.fillRect(0, 20, 20, 20);
+  const checker = ctx.createPattern(tile, 'repeat');
+  let queued = 0;
   const draw = () => {
     settle();
+    zoom.value = Math.log(s.crop.z / geom().min) / Math.log(8 / geom().min) * 100;
+    if (!queued) queued = requestAnimationFrame(() => { queued = 0; show(); });
+  };
+  const show = () => {
     const f = frame();
     ctx.clearRect(0, 0, N, N);
     ctx.globalAlpha = 0.28;
@@ -101,14 +114,13 @@ function cropDialog(item, onApply) {
     ctx.save();
     rr(ctx, f.x, f.y, f.w, f.h, s.radius / 100 * Math.min(f.w, f.h));
     ctx.clip();
-    for (let y = 0; y < N; y += 20) for (let x = 0; x < N; x += 20) { ctx.fillStyle = (x + y) / 20 % 2 ? '#EDEDED' : '#FFFFFF'; ctx.fillRect(x, y, 20, 20); }
+    ctx.fillStyle = checker; ctx.fillRect(f.x, f.y, f.w, f.h);
     if (item.fill) { ctx.fillStyle = item.fill; ctx.fillRect(0, 0, N, N); }
     drawCropped(ctx, a, s.crop, f.x, f.y, f.w, f.h, 1);
     ctx.restore();
     rr(ctx, f.x, f.y, f.w, f.h, s.radius / 100 * Math.min(f.w, f.h));
     ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.stroke();
     ctx.lineWidth = 2; ctx.strokeStyle = '#1B1E23'; ctx.stroke();
-    zoom.value = Math.log(s.crop.z / geom().min) / Math.log(8 / geom().min) * 100;
   };
   const zoomBy = k => { s.crop.z *= k; s.crop.x *= k; s.crop.y *= k; draw(); };
   const zoom = h('input', { type: 'range', min: 0, max: 100, step: 0.5, 'aria-label': '확대', oninput: () => {

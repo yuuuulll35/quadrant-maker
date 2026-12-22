@@ -337,7 +337,13 @@ function drawShape(ctx, d, L, it, x, y, w, h, px, small) {
 }
 
 function drawBoard(ctx, d, o = {}) {
-  const px = o.px || 1, edit = !!o.edit, L = layoutBoard(ctx, d), t = L.t, S = t.sizes, regions = [], ui = o.ui || 1;
+  const { L, regions } = drawBase(ctx, d, o), boxes = drawItems(ctx, d, L, d.items, o);
+  if (o.edit) drawMarks(ctx, L, regions, boxes, o);
+  return { L, regions, boxes };
+}
+
+function drawBase(ctx, d, o) {
+  const px = o.px || 1, edit = !!o.edit, L = layoutBoard(ctx, d), t = L.t, S = t.sizes, regions = [];
   const sc = p => scaleOf(t, p);
   const { W, H, x0, x1, y0, y1, pw, ph, cx, cy, basic } = L;
   const hide = p => edit && o.editing === p;
@@ -490,8 +496,13 @@ function drawBoard(ctx, d, o = {}) {
     }
   }
 
-  const boxes = [];
-  for (const it of d.items) {
+  return { L, regions };
+}
+
+function drawItems(ctx, d, L, items, o) {
+  const t = L.t, S = t.sizes, { W } = L, px = o.px || 1, boxes = [];
+  const hide = p => o.edit && o.editing === p;
+  for (const it of items) {
     const b = itemBox(ctx, L, it);
     const off = hide('item.' + it.id);
     if (!off || !b.b) {
@@ -508,36 +519,38 @@ function drawBoard(ctx, d, o = {}) {
     boxes.push({ id: it.id, it, ...b });
   }
 
-  if (edit && o.guide != null) {
+  return boxes;
+}
+
+function drawMarks(ctx, L, regions, boxes, o) {
+  const ui = o.ui || 1;
+  if (o.guide != null) {
     ctx.save();
     ctx.strokeStyle = '#F0447A'; ctx.lineWidth = ui;
-    ctx.beginPath(); ctx.moveTo(o.guide, 0); ctx.lineTo(o.guide, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(o.guide, 0); ctx.lineTo(o.guide, L.H); ctx.stroke();
     ctx.restore();
   }
-  if (edit) {
-    const sel = boxes.find(b => b.id === o.selected);
-    if (o.hover && o.hover !== o.picked) {
-      const r = regions.find(r => r.path === o.hover);
-      if (r) {
-        ctx.save();
-        ctx.strokeStyle = '#3B82F6'; ctx.lineWidth = ui; ctx.setLineDash([4 * ui, 3 * ui]);
-        ctx.strokeRect(r.x - 6 * ui, r.y - 3 * ui, r.w + 12 * ui, r.h + 6 * ui);
-        ctx.restore();
-      }
-    }
-    const mark = sel ? selBox(sel, ui) : textBox(regions.find(r => r.path === o.picked && r.path !== o.editing), ui);
-    if (mark && !(sel && o.editing)) {
-      const g = mark, hs = 9 * ui;
+  const sel = boxes.find(b => b.id === o.selected);
+  if (o.hover && o.hover !== o.picked) {
+    const r = regions.find(r => r.path === o.hover);
+    if (r) {
       ctx.save();
-      ctx.strokeStyle = '#3B82F6'; ctx.lineWidth = 1.5 * ui; ctx.fillStyle = '#FFFFFF';
-      ctx.strokeRect(g.x, g.y, g.w, g.h);
-      for (const [hx, hy] of corners(g)) {
-        ctx.beginPath(); ctx.rect(hx - hs / 2, hy - hs / 2, hs, hs); ctx.fill(); ctx.stroke();
-      }
+      ctx.strokeStyle = '#3B82F6'; ctx.lineWidth = ui; ctx.setLineDash([4 * ui, 3 * ui]);
+      ctx.strokeRect(r.x - 6 * ui, r.y - 3 * ui, r.w + 12 * ui, r.h + 6 * ui);
       ctx.restore();
     }
   }
-  return { L, regions, boxes };
+  const mark = sel ? selBox(sel, ui) : textBox(regions.find(r => r.path === o.picked && r.path !== o.editing), ui);
+  if (mark && !(sel && o.editing)) {
+    const g = mark, hs = 9 * ui;
+    ctx.save();
+    ctx.strokeStyle = '#3B82F6'; ctx.lineWidth = 1.5 * ui; ctx.fillStyle = '#FFFFFF';
+    ctx.strokeRect(g.x, g.y, g.w, g.h);
+    for (const [hx, hy] of corners(g)) {
+      ctx.beginPath(); ctx.rect(hx - hs / 2, hy - hs / 2, hs, hs); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
 }
 
 function textBox(r, ui) {

@@ -118,7 +118,9 @@ textarea{display:block; resize:none; line-height:1.45; overflow:hidden}
 input:focus,textarea:focus,select:focus{outline:none; border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink)}
 ::placeholder{color:var(--muted); opacity:.75}
 input[type=range]{flex:1; min-width:0; width:100%; height:28px; accent-color:var(--ink)}
-.row input[type=number]{flex:none; width:58px; min-height:32px; padding:4px 6px; text-align:right; font-variant-numeric:tabular-nums; appearance:textfield; -moz-appearance:textfield}
+.fit{display:block; flex:1; min-width:0}
+.row .ct>.fit{flex:none; width:58px}
+.row input[type=number]{ min-height:32px; padding:4px 6px; text-align:right; font-variant-numeric:tabular-nums; appearance:textfield; -moz-appearance:textfield}
 input::-webkit-inner-spin-button{appearance:none; margin:0}
 .hint+.stackf{margin-top:12px}
 .hint{margin:6px 0 0; font-size:12px; color:var(--muted)}
@@ -278,7 +280,6 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
   #panelClose{display:inline-flex; margin:4px 0 0 auto}
   .pane{padding:14px 14px calc(30px + env(safe-area-inset-bottom))}
   .toast{bottom:calc(126px + env(safe-area-inset-bottom))}
-  input[type=text],input[type=number],textarea,select{font-size:16px}
   .three{display:none}
   .sec:has(>.three){margin:0}
 }
@@ -302,4 +303,8 @@ dialog::backdrop{background:rgba(16,17,20,.45)}
   .float button{width:38px; height:38px}
 }
 @media (max-width:380px){ .float button{width:36px} }
+/* iOS는 16px보다 작은 입력창을 누르면 화면을 확대하므로 16px로 두고 줄여 그린다 */
+.ios .fit>:is(input,textarea){width:118.52%; font-size:16px; min-height:42.7px; padding:8px 12px; margin-bottom:-6.7px; transform:scale(.84375); transform-origin:0 0; border-radius:9.5px}
+.ios .row .fit>input[type=number]{min-height:38px; margin-bottom:-6px; padding:5px 7px}
+.ios dialog :is(input[type=text],textarea){font-size:16px}
 @media (prefers-reduced-motion:reduce){*{transition:none !important}}
