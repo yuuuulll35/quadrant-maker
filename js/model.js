@@ -73,7 +73,7 @@ function cleanDoc(raw) {
   for (const s in d.themes) {
     const a = d.themes[s], b = r.themes?.[s] || {};
     if (typeof b.ratio === 'string' && own(RATIOS, b.ratio)) a.ratio = b.ratio;
-    for (const k of ['bg', 'plotBg', 'line', 'gridColor', 'title', 'desc', 'quad', 'tick', 'name']) a[k] = hex(b[k], a[k]);
+    for (const k of ['bg', 'plotBg', 'line', 'gridColor', 'title', 'desc', 'credit', 'quad', 'tick', 'name']) a[k] = hex(b[k], a[k]);
     for (const k of ['grid', 'legend', 'count']) a[k] = bool(b[k], a[k]);
     for (const [k, v] of Object.entries(b.scale && typeof b.scale === 'object' ? b.scale : {})) if (TEXT_PATH.test(k) && Number.isFinite(v)) a.scale[k] = clamp(v, 0.3, 6);
     a.lineW = num(b.lineW, 1, 20, a.lineW);
@@ -83,10 +83,16 @@ function cleanDoc(raw) {
       for (const k in a.axis) a.grad[k] = darker(a.axis[k]);
       if (a.quad.toUpperCase() === '#C2C2C2') a.quad = '#000000';
     }
+    if (['left', 'center', 'right'].includes(b.align)) a.align = b.align;
+    else if (r.themes && ['#9A9A9A', '#4A62AE'].includes(a.desc.toUpperCase())) a.desc = THEMES[s].desc;
     for (const k in a.sizes) a.sizes[k] = num(b.sizes?.[k], 8, 140, a.sizes[k]);
     for (const k in a.fonts) {
       const f = str(b.fonts?.[k], 40);
       if (own(FONTS, f) || f.startsWith('u:')) a.fonts[k] = f;
+    }
+    if (r.themes && !b.fonts?.desc) {
+      if (a.fonts.name === 'galmuri') a.fonts.name = 'pretendard';
+      a.fonts.desc = a.fonts.name;
     }
   }
   const seen = new Set();

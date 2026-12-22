@@ -35,24 +35,24 @@ const RATIOS = {
 
 const THEMES = {
   basic: {
-    ratio: '1:1', bg: '#FFFFFF', plotBg: '#FFFFFF', line: '#000000', lineW: 8,
+    ratio: '1:1', align: 'left', bg: '#FFFFFF', plotBg: '#FFFFFF', line: '#000000', lineW: 8,
     grid: true, gridColor: '#EFEFEF', legend: false, count: false,
-    title: '#1B1B1B', desc: '#9A9A9A', quad: '#000000', tick: '#D0D0D0', name: '#111111',
+    title: '#1B1B1B', desc: '#5F6268', credit: '#9599A0', quad: '#000000', tick: '#D0D0D0', name: '#111111',
     axis: { top: '#B3130B', bottom: '#2B56B0', left: '#D9A400', right: '#D9702B' },
     sizes: { title: 58, axis: 46, quad: 36, name: 17 },
     grad: { title: '', quad: '', top: '#200302', bottom: '#080F20', left: '#271D00', right: '#271408' },
     scale: {},
-    fonts: { title: 'dohyeon', board: 'dohyeon', name: 'galmuri' }
+    fonts: { title: 'dohyeon', desc: 'pretendard', board: 'dohyeon', name: 'pretendard' }
   },
   clean: {
-    ratio: '4:5', bg: '#EFEFEF', plotBg: '#FFFFFF', line: '#000000', lineW: 7,
+    ratio: '4:5', align: 'left', bg: '#EFEFEF', plotBg: '#FFFFFF', line: '#000000', lineW: 7,
     grid: false, gridColor: '#EFEFEF', legend: true, count: false,
-    title: '#17181B', desc: '#4A62AE', quad: '#D3D9E9', tick: '#C3C9D8', name: '#111111',
+    title: '#17181B', desc: '#5F6268', credit: '#9599A0', quad: '#D3D9E9', tick: '#C3C9D8', name: '#111111',
     axis: { top: '#17181B', bottom: '#17181B', left: '#17181B', right: '#17181B' },
     sizes: { title: 48, axis: 28, quad: 50, name: 18 },
     grad: { title: '', quad: '', top: '', bottom: '', left: '', right: '' },
     scale: {},
-    fonts: { title: 'pretendard', board: 'pretendard', name: 'pretendard' }
+    fonts: { title: 'pretendard', desc: 'pretendard', board: 'pretendard', name: 'pretendard' }
   }
 };
 
@@ -69,6 +69,9 @@ const EMOJI = {
 const SWATCHES = ['#111111', '#FFFFFF', '#9AA0A6', '#E5484D', '#F5A524', '#FFE14D', '#46A758', '#4AA3F0', '#8E4EC6', '#F28CB8'];
 
 const I = {
+  left: '<path d="M4 6h16M4 12h10M4 18h13"/>',
+  center: '<path d="M4 6h16M7 12h10M5.5 18h13"/>',
+  right: '<path d="M4 6h16M10 12h10M7 18h13"/>',
   image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 3.5 2.8L16 12l4.5 4"/>',
   smile: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c1 1.6 2.1 2.3 3.5 2.3s2.5-.7 3.5-2.3M9 9.5v.6M15 9.5v.6"/>',
   text: '<path d="M5 7.5V5h14v2.5M12 5v14M9.5 19h5"/>',

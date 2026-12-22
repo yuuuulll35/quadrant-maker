@@ -30,11 +30,11 @@ function loadFontCss(key) {
 
 const fontDone = new Set();
 async function ensureFonts(d) {
-  const t = themeOf(d), head = d.title + d.credit + d.desc;
+  const t = themeOf(d), head = d.credit + d.desc;
   const axis = Object.values(d.axis).map(a => a.text).join('');
   const quad = d.quads.map(q => q.title + q.sub).join('') + d.ticks.above.join('') + d.ticks.below.join('') + d.center;
   const items = d.items.map(i => i.name + i.text + i.group).join('') + '총 인원 : 0123456789명';
-  const need = [[t.fonts.title, head + '제목'], [t.fonts.board, axis + quad + '위아래왼쪽오른쪽사분면 1234'], [t.fonts.name, items + d.credit + d.desc]];
+  const need = [[t.fonts.title, d.title + '제목'], [t.fonts.desc, head], [t.fonts.board, axis + quad + '위아래왼쪽오른쪽사분면 1234'], [t.fonts.name, items]];
   let fresh = false;
   await Promise.all(need.map(async ([key, text]) => {
     const chars = [...new Set(text)].sort().join(''), tag = key + '|' + chars;
@@ -237,31 +237,26 @@ function layoutBoard(ctx, d) {
     const w = block(ctx, { text: d.axis[k].text, size: S.axis * z, font: t.fonts.board, heavy: true, maxW: 9999, shrink: true }).w;
     side = Math.max(side, Math.min(room0 * z, 340, basic ? w + 32 : w / 2 + 14));
   }
-  const x0 = side, x1 = W - side, pad = basic ? 26 : x0;
-  let y = basic ? 24 : 36;
-  const titleText = d.title || (basic ? '제목' : '');
-  if (titleText) {
-    L.title = block(ctx, { text: titleText, size: S.title * sc('title'), font: t.fonts.title, heavy: true, color: t.title, shade: t.grad.title, maxW: (W - pad * 2) * (d.credit ? 0.7 : 1), lh: 1.15 });
-    L.titleAt = [pad, y];
-  }
-  const headH = L.title ? L.title.h : 0;
-  if (d.credit) {
-    const right = !basic;
-    L.credit = block(ctx, { text: d.credit, size: 19 * sc('credit'), font: t.fonts.name, color: basic ? t.desc : t.title, align: right ? 'right' : 'left', maxW: right ? 300 * Math.max(1, sc('credit')) : W - pad * 2 - (L.title ? L.title.w : 0) - 18, lh: 1.35 });
-    L.creditAt = right ? [x1, y + 6] : [pad + (L.title ? L.title.w + 18 : 0), y + 8];
-  }
-  y += Math.max(headH, L.credit ? L.credit.h + 6 : 0);
-  if (basic && d.desc) {
-    L.desc = block(ctx, { text: d.desc, size: 21 * sc('desc'), font: t.fonts.name, color: t.desc, maxW: W * (sc('desc') > 1 ? 0.92 : 0.62), lh: 1.4 });
-    L.descAt = [pad + 2, y + 6];
-    y += L.desc.h + 6;
-  }
-  if (!basic) {
-    if (y > 36) y += 16;
-    L.legend = legendLayout(ctx, d, t, x0 - 12, y, W - (x0 - 12) * 2);
-  } else {
-    L.legend = legendLayout(ctx, d, t, pad, y + 12, W - pad * 2);
-  }
+  const x0 = side, x1 = W - side, half = basic ? 0 : t.lineW / 2;
+  const hl = x0 - half, hr = x1 + half, hx = t.align === 'left' ? hl : t.align === 'right' ? hr : W / 2;
+  let y = basic ? 46 : 52;
+  const head = { align: t.align, maxW: hr - hl };
+  const stack = (key, o, gap) => {
+    const b = block(ctx, { ...head, ...o });
+    if (y > 52) y += gap;
+    ctx.font = fontCss(b.font, b.size, b.heavy);
+    ctx.textAlign = t.align;
+    const m = ctx.measureText(b.lines[0]);
+    const nudge = t.align === 'left' ? m.actualBoundingBoxLeft : t.align === 'right' ? -m.actualBoundingBoxRight : 0;
+    L[key] = b;
+    L[key + 'At'] = [hx + (Math.abs(nudge) < b.size * 0.2 ? nudge : 0), y];
+    y += b.h;
+  };
+  if (d.title || basic) stack('title', { text: d.title || '제목', size: S.title * sc('title'), font: t.fonts.title, heavy: true, color: t.title, shade: t.grad.title, lh: 1.18 }, 0);
+  if (d.desc) stack('desc', { text: d.desc, size: 25 * sc('desc'), font: t.fonts.desc, color: t.desc, lh: 1.45 }, 8);
+  if (d.credit) stack('credit', { text: d.credit, size: 19 * sc('credit'), font: t.fonts.desc, color: t.credit, lh: 1.4 }, d.desc ? 4 : 8);
+  if (y > 52) y += basic ? 14 : 22;
+  L.legend = legendLayout(ctx, d, t, hl, y, hr - hl);
   if (L.legend) y = L.legend.y + L.legend.h + (t.count ? 32 : 6);
   const topLines = Math.max(1, d.axis.top.text.split('\n').length), botLines = Math.max(1, d.axis.bottom.text.split('\n').length);
   const topS = S.axis * sc('axis.top.text'), botS = S.axis * sc('axis.bottom.text');
@@ -271,9 +266,7 @@ function layoutBoard(ctx, d) {
     y1 = H - botLines * botS * 1.2 - 52;
   } else {
     y0 = y + topLines * topS * 0.6 + 14;
-    if (d.desc) L.desc = block(ctx, { text: d.desc, size: 21 * sc('desc'), font: t.fonts.name, color: t.desc, align: 'right', maxW: (x1 - x0) / 2 - 70, lh: 1.35 });
-    y1 = H - Math.max(botLines * botS * 0.6 + 46, L.desc ? L.desc.h + 40 : 0);
-    if (L.desc) L.descAt = [x1, y1 + 14];
+    y1 = H - botLines * botS * 0.6 - 48;
   }
   y0 = Math.min(y0, H - 420); y1 = Math.max(y1, y0 + 260);
   Object.assign(L, { x0, x1, y0, y1, pw: x1 - x0, ph: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 });
