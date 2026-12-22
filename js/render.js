@@ -391,9 +391,9 @@ function drawBase(ctx, d, o) {
   if (L.desc) put('desc', L.desc, ...L.descAt);
 
   d.quads.forEach((quad, i) => {
-    const q = d.subs ? quad : { ...quad, sub: '' };
+    const q = { title: d.heads ? quad.title : '', sub: d.subs ? quad.sub : '' };
     const rightQ = i % 2, low = i > 1;
-    if (!q.title && !q.sub && !edit) return;
+    if (!q.title && !q.sub && !(edit && d.heads)) return;
     const mw = pw / 2 - (basic ? 50 : 40), mh = ph / 2 - 50;
     const ghost = !q.title && !q.sub;
     const align = basic ? 'center' : rightQ ? 'left' : 'right';
