@@ -245,37 +245,31 @@ async function renderBlob(d, scale, type) {
   return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('blob')), type, 0.94));
 }
 
+const makeImage = d => renderBlob(d, 2, 'image/png');
+async function saveImage(d, btn) {
+  if (matchMedia('(pointer:coarse)').matches) return exportDialog(d);
+  btn.disabled = true;
+  try {
+    if (await download(await makeImage(d), fileName(d) + '.png')) toast('이미지를 저장했어요');
+    else exportDialog(d);
+  } catch { toast('이미지를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요'); }
+  btn.disabled = false;
+}
 function exportDialog(d) {
-  let scale = 2, type = 'image/png', blob = null, url = '', run = 0;
-  const view = h('div'), size = h('p', { class: 'hint' });
-  const name = () => fileName(d) + (type === 'image/png' ? '.png' : '.jpg');
-  const save = h('button', { class: 'btn primary', disabled: true, onclick: async () => { if (await download(blob, name())) toast('이미지를 저장했어요'); } }, '저장');
-  const share = h('button', { class: 'btn', hidden: true, onclick: () => navigator.share({ files: [new File([blob], name(), { type })] }).catch(() => {}) }, '공유');
-  const make = async () => {
-    const me = ++run;
-    save.disabled = share.disabled = true;
-    if (!url) view.replaceChildren(h('div', { class: 'shot-wait' }, '이미지를 만들고 있어요'));
-    try {
-      const b = await renderBlob(d, scale, type);
-      if (me !== run) return;
-      blob = b;
-      if (url) URL.revokeObjectURL(url);
-      url = URL.createObjectURL(b);
-      view.replaceChildren(h('img', { class: 'shot', src: url, alt: '저장할 이미지 미리보기' }));
-      const [W, H] = RATIOS[themeOf(d).ratio];
-      size.textContent = `${W * scale} × ${H * scale}px · ${(b.size / 1048576).toFixed(1)}MB`;
-      save.disabled = share.disabled = false;
-      share.hidden = !(matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [new File([b], name(), { type })] }));
-    } catch {
-      if (me === run) view.replaceChildren(h('div', { class: 'shot-wait' }, '이미지를 만들지 못했어요. 크기를 한 단계 줄여 보세요'));
-    }
-  };
-  const row = (n, c) => h('div', { class: 'row' }, h('span', { class: 'lb' }, n), h('div', { class: 'ct' }, c));
-  const dlg = openDialog('이미지 저장', h('div', { class: 'export' }, h('div', { class: 'shot-box' }, view), h('div', {},
-    row('크기', segment([[1, '보통'], [2, '크게'], [3, '아주 크게']], () => scale, v => { scale = v; make(); }, '크기')),
-    row('형식', segment([['image/png', 'PNG'], ['image/jpeg', 'JPG']], () => type, v => { type = v; make(); }, '형식')), size)), [share, save], 'mid');
-  dlg.addEventListener('close', () => { run++; URL.revokeObjectURL(url); });
-  make();
+  let file = null, url = '', open = true;
+  const name = fileName(d) + '.png', view = h('div', {}, h('div', { class: 'shot-wait' }, '이미지를 만들고 있어요'));
+  const save = h('button', { class: 'btn primary', disabled: true, onclick: async () => { if (await download(file, name)) toast('이미지를 저장했어요'); } }, '저장');
+  const share = h('button', { class: 'btn', hidden: true, onclick: () => navigator.share({ files: [file] }).catch(() => {}) }, '공유');
+  const dlg = openDialog('이미지 저장', h('div', { class: 'shot-box' }, view), [share, save]);
+  dlg.addEventListener('close', () => { open = false; URL.revokeObjectURL(url); });
+  makeImage(d).then(b => {
+    if (!open) return;
+    file = new File([b], name, { type: 'image/png' });
+    url = URL.createObjectURL(b);
+    view.replaceChildren(h('img', { class: 'shot', src: url, alt: '저장할 이미지 미리보기' }));
+    save.disabled = false;
+    share.hidden = !navigator.canShare?.({ files: [file] });
+  }).catch(() => { if (open) view.replaceChildren(h('div', { class: 'shot-wait' }, '이미지를 만들지 못했어요. 창을 닫고 다시 눌러 주세요')); });
 }
 
 function saveDialog(d) {
