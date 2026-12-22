@@ -83,7 +83,7 @@ function segment(options, get, set, label) {
 
 function cropDialog(item, onApply) {
   const a = assets.images.get(item.img);
-  if (!a) return toast('이미지를 찾을 수 없어요. 다시 첨부해 주세요');
+  if (!a) return toast('이미지가 없어요. 이미지 바꾸기로 다시 넣어 주세요');
   const s = { ar: item.ar, radius: item.radius, crop: { ...item.crop } };
   const cv = h('canvas', { class: 'crop-stage', width: 800, height: 800, tabindex: 0, 'aria-label': '끌어서 위치 조정, 방향키로 미세 조정' });
   const ctx = cv.getContext('2d'), N = 800;
@@ -171,7 +171,7 @@ function cropDialog(item, onApply) {
         ratio.sync(); draw();
       } }, svg('rotate'), '90°'),
       h('button', { class: 'btn small', onclick: () => { s.crop.f = !s.crop.f; s.crop.x *= -1; draw(); } }, svg('flip'), '반전'),
-      h('button', { class: 'btn small plain', onclick: () => { s.crop = { x: 0, y: 0, z: 1, r: 0, f: false }; draw(); } }, '처음으로')))),
+      h('button', { class: 'btn small plain', onclick: () => { s.crop = { x: 0, y: 0, z: 1, r: 0, f: false }; draw(); } }, '초기화')))),
   [h('button', { class: 'btn', onclick: () => dlg.close() }, '취소'),
     h('button', { class: 'btn primary', onclick: () => { settle(); onApply(s); dlg.close(); } }, '적용')], 'mid');
   draw();
@@ -254,7 +254,7 @@ function exportDialog(d) {
   const make = async () => {
     const me = ++run;
     save.disabled = share.disabled = true;
-    if (!url) view.replaceChildren(h('div', { class: 'shot-wait' }, '이미지를 만드는 중'));
+    if (!url) view.replaceChildren(h('div', { class: 'shot-wait' }, '이미지를 만들고 있어요'));
     try {
       const b = await renderBlob(d, scale, type);
       if (me !== run) return;
@@ -267,7 +267,7 @@ function exportDialog(d) {
       save.disabled = share.disabled = false;
       share.hidden = !(matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [new File([b], name(), { type })] }));
     } catch {
-      if (me === run) view.replaceChildren(h('div', { class: 'shot-wait' }, '만들지 못했어요. 크기를 줄여 다시 시도해 주세요'));
+      if (me === run) view.replaceChildren(h('div', { class: 'shot-wait' }, '이미지를 만들지 못했어요. 크기를 한 단계 줄여 보세요'));
     }
   };
   const row = (n, c) => h('div', { class: 'row' }, h('span', { class: 'lb' }, n), h('div', { class: 'ct' }, c));
@@ -288,7 +288,7 @@ function saveDialog(d) {
   const names = mine.map(id => assets.fonts.get(id).name).join(', ');
   const dlg = openDialog('작업 저장', h('div', {},
     h('label', { class: 'row' }, h('span', { class: 'lb' }, '첨부한 글꼴도 담기'), box),
-    h('p', { class: 'hint' }, `${names} — 재배포가 허용된 글꼴일 때만 담아서 주고받으세요. 빼고 저장하면 받는 사람에게는 기본 글꼴로 보여요.`)),
+    h('p', { class: 'hint' }, `첨부한 글꼴: ${names}. 다른 사람에게 나눠도 되는 글꼴일 때만 담아 주세요. 빼면 받는 사람에게는 기본 글꼴로 보여요.`)),
   [h('button', { class: 'btn primary', onclick: () => { go(box.checked); dlg.close(); } }, '저장')]);
 }
 
@@ -296,8 +296,8 @@ function loadDialog(p, onReplace, onMerge) {
   const n = p.doc.items.length;
   const dlg = openDialog('작업 불러오기', h('div', {},
     h('p', {}, h('b', {}, p.doc.title || '제목 없음'), ` · 캐릭터 ${n}개`),
-    p.missing.length ? h('p', { class: 'hint' }, `들어 있지 않은 글꼴: ${p.missing.join(', ')}. 기본 글꼴로 보여요.`) : null,
-    p.broken ? h('p', { class: 'hint' }, `읽지 못한 이미지가 ${p.broken}장 있어요.`) : null),
-  [h('button', { class: 'btn', disabled: !n, onclick: () => { onMerge(); dlg.close(); } }, '지금 판에 캐릭터만 추가'),
+    p.missing.length ? h('p', { class: 'hint' }, `파일에 없는 글꼴: ${p.missing.join(', ')}. 기본 글꼴로 보여요.`) : null,
+    p.broken ? h('p', { class: 'hint' }, `열 수 없는 이미지가 ${p.broken}장 있어요. 그 자리는 회색으로 보여요.`) : null),
+  [h('button', { class: 'btn', disabled: !n, onclick: () => { onMerge(); dlg.close(); } }, '캐릭터만 지금 판에 추가'),
     h('button', { class: 'btn primary', onclick: () => { onReplace(); dlg.close(); } }, '이 작업 열기')]);
 }
