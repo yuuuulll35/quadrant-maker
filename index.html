@@ -49,11 +49,15 @@
     <div class="drop" id="drop" hidden>여기에 놓으세요</div>
   </main>
 
+  <nav class="dock" id="dock" aria-label="넣기와 설정"></nav>
+  <div class="scrim" id="scrim"></div>
+
   <aside class="panel" id="panel" aria-label="편집 패널">
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-items" data-tab="items" aria-controls="pane">캐릭터</button>
       <button role="tab" id="tab-board" data-tab="board" aria-controls="pane">사분면</button>
       <button role="tab" id="tab-style" data-tab="style" aria-controls="pane">스타일</button>
+      <button class="btn icon" id="panelClose" aria-label="패널 닫기"></button>
     </div>
     <div class="pane" id="pane" role="tabpanel"></div>
   </aside>

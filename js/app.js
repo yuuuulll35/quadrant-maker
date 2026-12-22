@@ -2,6 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const board = $('board'), bctx = board.getContext('2d'), paper = $('paper'), scroller = $('scroll'), floatBar = $('float');
+const small = matchMedia('(max-width:860px)'), ZOOM_MAX = 6;
 const isMac = /Mac|iP(hone|ad|od)/.test(navigator.platform);
 
 let doc = exampleDoc();
@@ -32,12 +33,12 @@ function redraw() {
 }
 function render() {
   const [W, H] = RATIOS[T().ratio];
-  const pad = innerWidth <= 860 ? 24 : 48;
   const st = $('stage');
-  const fit = Math.max(0.1, Math.min((st.clientWidth - pad) / W, (st.clientHeight - pad) / H));
+  const cs = getComputedStyle(scroller), padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  const fit = Math.max(0.1, Math.min((st.clientWidth - padX) / W, (st.clientHeight - padY) / H));
   view = fit * zoom;
-  st.classList.toggle('zoomed', zoom > 1);
-  const dpr = Math.min(3, devicePixelRatio || 1), px = Math.min(view * dpr, 3), bw = Math.round(W * px), bh = Math.round(H * px);
+  $('zoomOut').disabled = zoom <= 1; $('zoomIn').disabled = zoom >= ZOOM_MAX;
+  const dpr = Math.min(3, devicePixelRatio || 1), px = Math.min(view * dpr, small.matches ? 2 : 3), bw = Math.round(W * px), bh = Math.round(H * px);
   if (board.width !== bw || board.height !== bh) { board.width = bw; board.height = bh; }
   const cw = Math.round(W * view) + 'px', ch = Math.round(H * view) + 'px';
   if (board.style.width !== cw) board.style.width = cw;
@@ -214,6 +215,7 @@ function openCrop(item) {
   }));
 }
 function addEmoji() {
+  drawer(false);
   emojiDialog(doc.emojiStyle, ch => {
     const it = newItem('emoji', { ...inherit('emoji'), emoji: ch, ...freeSpot() });
     selected = it.id; tab = 'items';
@@ -221,6 +223,7 @@ function addEmoji() {
   });
 }
 function addText() {
+  drawer(false);
   const it = newItem('text', { ...freeSpot(), color: T().name });
   selected = it.id; tab = 'items';
   change(() => doc.items.push(it));
@@ -256,7 +259,7 @@ function openPrimary(it) {
 }
 
 let filePurpose = null;
-function pickImages() { filePurpose = null; $('pickImage').multiple = true; $('pickImage').click(); }
+function pickImages() { drawer(false); filePurpose = null; $('pickImage').multiple = true; $('pickImage').click(); }
 function swapImage(it) { filePurpose = it.id; $('pickImage').multiple = false; $('pickImage').click(); }
 $('pickImage').addEventListener('change', async e => {
   const files = [...e.target.files];
@@ -312,6 +315,7 @@ function takeFiles(files, at) {
 
 let gesture = null, pinch = null, lastTap = { t: 0, id: null };
 const pointers = new Map();
+const between = (a, b) => ({ clientX: (a.clientX + b.clientX) / 2, clientY: (a.clientY + b.clientY) / 2 });
 const hitItem = p => [...scene.boxes].reverse().find(b => {
   const m = Math.max(0, 14 / view - Math.min(b.w, b.h) / 2) + b.it.border;
   return p.x >= b.x - m && p.x <= b.x + b.w + m && p.y >= b.y - m && p.y <= b.y + b.h + m;
@@ -326,7 +330,7 @@ const hitHandle = (p, touch) => {
 const hitRegion = p => [...scene.regions].reverse().find(r => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
 const sizeKey = it => textMode(it) ? 'fs' : 'size';
 
-board.addEventListener('pointerdown', e => {
+function pressBoard(e) {
   if (e.button) return;
   if (editing) endInline(true);
   pointers.set(e.pointerId, e);
@@ -335,7 +339,8 @@ board.addEventListener('pointerdown', e => {
     if (gesture?.moved && gesture.kind !== 'pan') commit();
     gesture = null;
     const [a, b] = [...pointers.values()];
-    pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, zoom };
+    guide = null;
+    pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1, zoom, at: toBoard(between(a, b)) };
     return;
   }
   const p = toBoard(e), handle = hitHandle(p, e.pointerType === 'touch');
@@ -356,14 +361,16 @@ board.addEventListener('pointerdown', e => {
     return;
   }
   const r = hitRegion(p);
-  if (r && getPath(r.path)) gesture = { kind: 'text', path: r.path, raw: r.raw, off: r.off, px: p.x, py: p.y, sx: e.clientX, sy: e.clientY };
+  const roam = zoom > 1 && e.pointerType === 'touch' && r?.path !== picked;
+  if (r && !roam && getPath(r.path)) gesture = { kind: 'text', path: r.path, raw: r.raw, off: r.off, px: p.x, py: p.y, sx: e.clientX, sy: e.clientY };
   else gesture = { kind: 'pan', sx: e.clientX, sy: e.clientY, l: scroller.scrollLeft, t: scroller.scrollTop };
-});
+}
+board.addEventListener('pointerdown', pressBoard);
 board.addEventListener('pointermove', e => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, e);
   if (pinch && pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    setZoom(pinch.zoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.d);
+    setZoom(pinch.zoom * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / pinch.d, pinch.at, between(a, b));
     return;
   }
   const p = toBoard(e), g = gesture;
@@ -437,24 +444,30 @@ board.addEventListener('click', e => {
 });
 board.addEventListener('contextmenu', e => { if (e.pointerType === 'touch') e.preventDefault(); });
 
-scroller.addEventListener('pointerdown', e => { if (e.target === scroller || e.target === paper) select(null, { reveal: false }); });
+scroller.addEventListener('pointerdown', e => {
+  if (e.target !== scroller && e.target !== paper) return;
+  if (e.pointerType === 'touch') pressBoard(e);
+  else select(null, { reveal: false });
+});
 
-function setZoom(z) {
-  const old = zoom, r = scroller.getBoundingClientRect();
-  zoom = clamp(z, 1, 5);
-  if (zoom === old) return;
-  const mx = scroller.scrollLeft + r.width / 2, my = scroller.scrollTop + r.height / 2;
+function setZoom(z, at, to) {
+  const r = scroller.getBoundingClientRect();
+  to = to || { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+  at = at || toBoard(to);
+  zoom = clamp(z, 1, ZOOM_MAX);
   render();
-  scroller.scrollLeft = mx * zoom / old - r.width / 2;
-  scroller.scrollTop = my * zoom / old - r.height / 2;
+  const p = board.getBoundingClientRect();
+  scroller.scrollLeft += p.left + at.x * view - to.clientX;
+  scroller.scrollTop += p.top + at.y * view - to.clientY;
 }
-$('zoomIn').onclick = () => setZoom(zoom * 1.25);
-$('zoomOut').onclick = () => setZoom(zoom / 1.25);
+scroller.addEventListener('scroll', () => { if (small.matches && scene) placeFloat(); });
+$('zoomIn').onclick = () => setZoom(zoom * 1.3);
+$('zoomOut').onclick = () => setZoom(zoom / 1.3);
 $('zoomFit').onclick = () => setZoom(1);
 scroller.addEventListener('wheel', e => {
   if (!e.ctrlKey && !e.metaKey) return;
   e.preventDefault();
-  setZoom(zoom * Math.exp(-clamp(e.deltaY, -60, 60) * 0.006));
+  setZoom(zoom * Math.exp(-clamp(e.deltaY, -60, 60) * 0.006), toBoard(e), e);
 }, { passive: false });
 
 const HEAD = ['title', 'desc', 'credit'], ALIGNS = [['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']];
@@ -464,7 +477,7 @@ const FLOAT = {
 function placeFloat() {
   const b = scene.boxes.find(b => b.id === selected), reg = !b && scene.regions.find(r => r.path === picked);
   if ((!b && !reg) || editing || gesture?.moved) { floatBar.hidden = true; return; }
-  const kind = b ? b.it.kind + (b.name ? ' named' : '') : (HEAD.includes(picked) ? 'head' : 'label') + (T().pos[picked] ? ' moved' : '') + (getPath(picked) ? '' : ' empty');
+  const kind = b ? b.it.kind + (b.name ? ' named' : '') + (small.matches ? ' small' : '') : (HEAD.includes(picked) ? 'head' : 'label') + (T().pos[picked] ? ' moved' : '') + (getPath(picked) ? '' : ' empty');
   if (floatBar.dataset.kind !== kind) {
     floatBar.dataset.kind = kind;
     const btn = (icon, name, fn) => h('button', { type: 'button', 'aria-label': name, title: name, onclick: fn }, icon.startsWith('가') ? icon : svg(icon));
@@ -475,7 +488,8 @@ function placeFloat() {
       ...(getPath(picked) ? [btn('trash', '지우기', wipeText)] : []));
     else floatBar.replaceChildren(
       btn(...FLOAT[b.it.kind], () => { const it = selItem(); if (it) openPrimary(it); }), ...(b.it.kind === 'text' || b.name ? sizes : []),
-      btn('copy', '복제', duplicate), btn('front', '맨 앞으로', () => restack(true)), btn('back', '맨 뒤로', () => restack(false)), btn('trash', '삭제', remove));
+      btn('copy', '복제', duplicate), btn('front', '맨 앞으로', () => restack(true)), btn('back', '맨 뒤로', () => restack(false)), btn('trash', '삭제', remove),
+      ...(small.matches ? [btn('tune', '자세히 설정', () => { tab = 'items'; panel(); $('pane').scrollTop = 0; drawer(true); })] : []));
   }
   floatBar.hidden = false;
   const s = b ? selBox(b, 1 / view) : textBox(reg, 1 / view), fw = floatBar.offsetWidth, fh = floatBar.offsetHeight, pw = board.clientWidth;
@@ -488,6 +502,11 @@ function placeFloat() {
     if (T().align !== 'right' && right + fw <= pw + 8) { x = right; y = mid; }
     else if (T().align === 'right' && left >= -8) { x = left; y = mid; }
     else y = tail * view + 12;
+  }
+  if (small.matches) {
+    const p = board.getBoundingClientRect(), q = scroller.getBoundingClientRect();
+    x = clamp(x, q.left + 4 - p.left, Math.max(q.left + 4 - p.left, q.right - 4 - fw - p.left));
+    y = clamp(y, q.top + 4 - p.top, q.bottom - parseFloat(getComputedStyle(scroller).paddingBottom) - fh - p.top);
   }
   floatBar.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
 }
@@ -555,11 +574,13 @@ function openInline(r, get, set, key) {
   ta.focus({ preventScroll: true });
   ta.select();
   render();
+  lift();
 }
 function endInline(keep) {
   if (!inline) return;
   const { ta, set } = inline, v = ta.value;
   inline = null; editing = null;
+  lift();
   ta.remove();
   if (!keep) return redraw();
   change(() => set(v), false);
@@ -812,10 +833,43 @@ document.querySelector('.tabs').addEventListener('keydown', e => {
 
 $('undo').append(svg('undo')); $('redo').append(svg('redo')); $('panelBtn').append(svg('panel'));
 $('undo').onclick = undo; $('redo').onclick = redo;
+function drawer(open) {
+  $('app').classList.toggle('open', open);
+  syncPanelBtn();
+}
+function syncPanelBtn() {
+  const c = $('app').classList, on = small.matches ? c.contains('open') : !c.contains('off');
+  $('panelBtn').setAttribute('aria-expanded', String(on));
+}
 $('panelBtn').onclick = () => {
-  const off = $('app').classList.toggle('off');
-  $('panelBtn').setAttribute('aria-expanded', String(!off));
+  if (small.matches) return drawer(!$('app').classList.contains('open'));
+  $('app').classList.toggle('off');
+  syncPanelBtn();
 };
+small.addEventListener('change', () => { drawer(false); redraw(); });
+$('panelClose').append(svg('close'));
+$('panelClose').onclick = () => { drawer(false); $('panelBtn').focus(); };
+$('scrim').onclick = () => { settleField(); drawer(false); };
+$('dock').append(...[['image', '이미지', pickImages], ['smile', '아이콘', addEmoji], ['text', '글자', addText], ['tune', '설정', () => drawer(true)]]
+  .map(([icon, name, fn]) => h('button', { type: 'button', onclick: fn }, svg(icon), name)));
+$('pane').addEventListener('pointerdown', e => {
+  if (!small.matches || e.target.type !== 'range') return;
+  const line = e.target.closest('.row');
+  $('panel').classList.add('peek'); line.classList.add('hot');
+  const end = () => {
+    $('panel').classList.remove('peek'); line.classList.remove('hot');
+    removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+  };
+  addEventListener('pointerup', end); addEventListener('pointercancel', end);
+});
+function lift() {
+  const st = $('stage'), v = window.visualViewport;
+  st.style.transform = '';
+  if (!inline || !v || !small.matches) return;
+  const over = inline.ta.getBoundingClientRect().bottom + 24 - (v.offsetTop + v.height);
+  if (over > 0) st.style.transform = `translateY(${-Math.ceil(over)}px)`;
+}
+window.visualViewport?.addEventListener('resize', lift);
 $('exportBtn').onclick = () => { settleField(); exportDialog(copy(doc)); };
 
 const menu = $('fileMenu'), fileBtn = $('fileBtn');
@@ -854,6 +908,7 @@ addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return;
   const cmd = e.ctrlKey || e.metaKey, typing = e.target.matches?.('input:not([type=range]):not([type=checkbox]):not([type=color]),textarea,select'), key = e.key.toLowerCase();
   if (cmd && key === 's') { e.preventDefault(); return saveWork(); }
+  if (e.key === 'Escape' && small.matches && $('app').classList.contains('open')) return drawer(false);
   if (typing) return;
   if (cmd && key === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (cmd && key === 'y') { e.preventDefault(); return redo(); }

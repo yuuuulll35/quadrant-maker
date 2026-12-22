@@ -69,6 +69,7 @@ const EMOJI = {
 const SWATCHES = ['#111111', '#FFFFFF', '#9AA0A6', '#E5484D', '#F5A524', '#FFE14D', '#46A758', '#4AA3F0', '#8E4EC6', '#F28CB8'];
 
 const I = {
+  tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   home: '<path d="M4 4v5h5M4.6 9A8 8 0 114 13"/>',
   left: '<path d="M4 6h16M4 12h10M4 18h13"/>',
   center: '<path d="M4 6h16M7 12h10M5.5 18h13"/>',
