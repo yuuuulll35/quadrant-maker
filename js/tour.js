@@ -5,8 +5,8 @@ const tourSeen = () => { try { return localStorage.getItem(TOUR_KEY) === '1'; } 
 const showMenu = on => { menu.hidden = !on; fileBtn.setAttribute('aria-expanded', String(on)); };
 
 const TOUR = [
-  { title: '이 순서로 만들어요', text: '',
-    say: () => small.matches ? '설정에서 디자인을 고르고 사분면 글을 써요. 캐릭터는 이미지, 아이콘, 글자를 눌러 넣어요.' : '스타일에서 디자인을 고르고, 사분면에서 글을 쓰고, 캐릭터에서 이미지와 아이콘을 넣어요.',
+  { title: () => small.matches ? '아래 버튼으로 만들어요' : '탭 순서대로 채워 보세요',
+    text: () => small.matches ? '이미지, 아이콘, 글자를 누르면 판에 들어가요. 디자인과 사분면 글은 설정에서 바꿔요.' : '스타일에서 디자인을 고르고, 사분면에서 글을 쓰고, 캐릭터에서 이미지와 아이콘을 넣어요.',
     at: () => [small.matches ? $('dock') : document.querySelector('.tablist')],
     before() { drawer(false); $('app').classList.remove('off'); syncPanelBtn(); tab = 'style'; panel(); $('pane').scrollTop = 0; } },
   { title: '끌어서 놓기', text: '끌면 자리가, 모서리를 끌면 크기가 바뀌어요. 이미지를 두 번 누르면 자를 수 있고, 판 위의 글자도 눌러서 고칠 수 있어요.',
@@ -45,7 +45,8 @@ function tour(then) {
     i = n;
     showMenu(false);
     TOUR[i].before?.();
-    title.textContent = TOUR[i].title; text.textContent = TOUR[i].say?.() || TOUR[i].text;
+    const say = v => typeof v === 'function' ? v() : v;
+    title.textContent = say(TOUR[i].title); text.textContent = say(TOUR[i].text);
     count.textContent = `${i + 1} / ${TOUR.length}`;
     prev.hidden = !i;
     next.textContent = i < TOUR.length - 1 ? '다음' : '시작하기';
