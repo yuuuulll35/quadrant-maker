@@ -5,7 +5,7 @@ const board = $('board'), bctx = board.getContext('2d'), paper = $('paper'), scr
 const isMac = /Mac|iP(hone|ad|od)/.test(navigator.platform);
 
 let doc = exampleDoc();
-let selected = null, picked = null, tab = 'items', hover = null, editing = null, zoom = 1, view = 0.5;
+let selected = null, picked = null, tab = 'items', hover = null, guide = null, editing = null, zoom = 1, view = 0.5;
 let scene = null;
 const past = [], future = [];
 let present = '';
@@ -43,7 +43,7 @@ function render() {
   if (board.style.width !== cw) board.style.width = cw;
   if (board.style.height !== ch) board.style.height = ch;
   bctx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
-  scene = drawBoard(bctx, doc, { edit: true, px, ui: 1 / view, selected, picked, hover, editing });
+  scene = drawBoard(bctx, doc, { edit: true, px, ui: 1 / view, selected, picked, hover, editing, guide });
   if (inline) inline.place();
   placeFloat();
 }
@@ -128,6 +128,38 @@ function scaleText(k) {
   if (it && it.kind !== 'text') return change(() => { it.ns = Math.round(clamp(it.ns * k, 0.4, 4) * 100) / 100; });
   if (it) return change(() => { it.fs = Math.round(clamp(it.fs * k, 10, 200)); if (!textMode(it)) it.size = Math.round(clamp(it.size * k, 24, 600)); });
   if (picked) change(() => { T().scale[picked] = Math.round(clamp(scaleOf(T(), picked) * k, 0.3, 6) * 100) / 100; });
+}
+
+function setAlign(v) {
+  change(() => { T().align = v; for (const k of HEAD) delete T().pos[k]; });
+}
+function wipeText() {
+  const path = picked;
+  picked = null;
+  change(() => setPath(path, ''));
+  toast('글자를 지웠어요', '되돌리기', undo);
+}
+function moveText(g, p) {
+  let dx = g.off[0] + p.x - g.px, dy = g.off[1] + p.y - g.py;
+  const near = 7 / view, L = scene.L, ox = g.raw.x - g.off[0], w = g.raw.w;
+  guide = null;
+  if (Math.abs(dy) < near) dy = 0;
+  if (Math.abs(dx) < near) dx = 0;
+  else {
+    let best = near;
+    const lines = [L.hl, L.hr, L.W / 2, L.cx, L.x0, L.x1];
+    for (const r of scene.regions) if (r.path !== g.path && getPath(r.path)) lines.push(r.raw.x, r.raw.x + r.raw.w / 2, r.raw.x + r.raw.w);
+    const base = dx;
+    for (const l of lines) for (const e of [0, w / 2, w]) {
+      const gap = l - (ox + base + e);
+      if (Math.abs(gap) < best) { best = Math.abs(gap); dx = base + gap; guide = l; }
+    }
+  }
+  setPos(g.path, dx, dy);
+}
+function setPos(path, dx, dy) {
+  if (!dx && !dy) delete T().pos[path];
+  else T().pos[path] = [Math.round(dx * 10) / 10, Math.round(dy * 10) / 10];
 }
 
 function freeSpot() {
@@ -321,7 +353,11 @@ board.addEventListener('pointerdown', e => {
   if (hit) {
     gesture = { kind: 'move', it: hit.it, dx: p.x - hit.cx, dy: p.y - hit.cy, sx: e.clientX, sy: e.clientY, onName: !direct };
     select(hit.id);
-  } else gesture = { kind: 'pan', sx: e.clientX, sy: e.clientY, l: scroller.scrollLeft, t: scroller.scrollTop };
+    return;
+  }
+  const r = hitRegion(p);
+  if (r && getPath(r.path)) gesture = { kind: 'text', path: r.path, raw: r.raw, off: r.off, px: p.x, py: p.y, sx: e.clientX, sy: e.clientY };
+  else gesture = { kind: 'pan', sx: e.clientX, sy: e.clientY, l: scroller.scrollLeft, t: scroller.scrollTop };
 });
 board.addEventListener('pointermove', e => {
   if (pointers.has(e.pointerId)) pointers.set(e.pointerId, e);
@@ -334,7 +370,7 @@ board.addEventListener('pointermove', e => {
   if (!g) {
     if (e.pointerType === 'mouse' && !pointers.size) {
       const h = hitHandle(p), item = h < 0 && (hitItem(p) || hitName(p)), r = h < 0 && !item && hitRegion(p);
-      board.style.cursor = h >= 0 ? (h % 3 ? 'nesw-resize' : 'nwse-resize') : item ? 'grab' : r ? (r.path === picked ? 'text' : 'pointer') : 'default';
+      board.style.cursor = h >= 0 ? (h % 3 ? 'nesw-resize' : 'nwse-resize') : item ? 'grab' : r ? (getPath(r.path) ? 'grab' : 'text') : 'default';
       const now = r ? r.path : null;
       if (now !== hover) { hover = now; redraw(); }
     }
@@ -345,6 +381,12 @@ board.addEventListener('pointermove', e => {
   if (g.kind === 'pan') {
     scroller.scrollLeft = g.l - (e.clientX - g.sx);
     scroller.scrollTop = g.t - (e.clientY - g.sy);
+  } else if (g.kind === 'text') {
+    if (picked !== g.path) pickText(g.path);
+    board.style.cursor = 'grabbing';
+    moveText(g, p);
+    floatBar.hidden = true;
+    redraw();
   } else if (g.kind === 'move') {
     board.style.cursor = 'grabbing';
     Object.assign(g.it, toPlot({ x: clamp(p.x - g.dx, 12, scene.L.W - 12), y: clamp(p.y - g.dy, 12, scene.L.H - 12) }));
@@ -365,7 +407,7 @@ function release(e) {
   pointers.delete(e.pointerId);
   if (pinch) { if (!pointers.size) pinch = null; return; }
   const g = gesture;
-  gesture = null;
+  gesture = null; guide = null;
   if (!g) return;
   board.style.cursor = '';
   if (g.kind !== 'pan' && g.moved) { commit(); redraw(); if (g.kind === 'size') panel(); }
@@ -373,7 +415,7 @@ function release(e) {
 board.addEventListener('pointerup', e => {
   const g = gesture;
   release(e);
-  board.tapped = g && !g.moved && (g.kind === 'pan' || g.kind === 'move') ? g : null;
+  board.tapped = g && !g.moved && g.sx !== undefined ? g : null;
 });
 board.addEventListener('pointercancel', e => { board.tapped = null; release(e); });
 board.addEventListener('pointerleave', () => { if (hover && !gesture) { hover = null; redraw(); } });
@@ -422,13 +464,15 @@ const FLOAT = {
 function placeFloat() {
   const b = scene.boxes.find(b => b.id === selected), reg = !b && scene.regions.find(r => r.path === picked);
   if ((!b && !reg) || editing || gesture?.moved) { floatBar.hidden = true; return; }
-  const kind = b ? b.it.kind + (b.name ? ' named' : '') : HEAD.includes(picked) ? 'head' : 'label';
+  const kind = b ? b.it.kind + (b.name ? ' named' : '') : (HEAD.includes(picked) ? 'head' : 'label') + (T().pos[picked] ? ' moved' : '') + (getPath(picked) ? '' : ' empty');
   if (floatBar.dataset.kind !== kind) {
     floatBar.dataset.kind = kind;
     const btn = (icon, name, fn) => h('button', { type: 'button', 'aria-label': name, title: name, onclick: fn }, icon.startsWith('가') ? icon : svg(icon));
     const word = b?.name ? '이름' : '글씨', sizes = [btn('가−', word + ' 작게', () => scaleText(1 / 1.1)), btn('가+', word + ' 크게', () => scaleText(1.1))];
     if (!b) floatBar.replaceChildren(btn('edit', '글자 고치기', () => { const r = scene.regions.find(r => r.path === picked); if (r) startInline(r); }), ...sizes,
-      ...(kind === 'head' ? ALIGNS.map(([v, n]) => btn(v, n + ' 정렬', () => change(() => { T().align = v; }))) : []));
+      ...(HEAD.includes(picked) ? ALIGNS.map(([v, n]) => btn(v, n + ' 정렬', () => setAlign(v))) : []),
+      ...(T().pos[picked] ? [btn('home', '원래 자리로', () => change(() => { delete T().pos[picked]; }))] : []),
+      ...(getPath(picked) ? [btn('trash', '지우기', wipeText)] : []));
     else floatBar.replaceChildren(
       btn(...FLOAT[b.it.kind], () => { const it = selItem(); if (it) openPrimary(it); }), ...(b.it.kind === 'text' || b.name ? sizes : []),
       btn('copy', '복제', duplicate), btn('front', '맨 앞으로', () => restack(true)), btn('back', '맨 뒤로', () => restack(false)), btn('trash', '삭제', remove));
@@ -667,15 +711,16 @@ function boardPanel() {
   const tick = (k, i) => field(`${k === 'above' ? '윗줄' : '아랫줄'} ${i + 1}번째 눈금`, () => doc.ticks[k][i], v => { doc.ticks[k][i] = v; }, { line: true, max: 60, hint: String(i + 1) });
   return [
     sec('제목과 설명', null,
-      row('정렬', segment(ALIGNS, () => T().align, v => change(() => { T().align = v; }), '제목 영역 정렬')),
+      row('정렬', segment(ALIGNS, () => T().align, setAlign, '제목 영역 정렬')),
+      h('p', { class: 'hint' }, '판 위의 글자는 끌어서 원하는 자리로 옮길 수 있어요.'),
       stacked('제목', field('제목', () => doc.title, v => { doc.title = v; }, { hint: '제목' })),
       stacked('설명', field('설명', () => doc.desc, v => { doc.desc = v; }, { hint: '한두 줄 설명' })),
       stacked('출처 · 작성자', field('출처 · 작성자', () => doc.credit, v => { doc.credit = v; }, { hint: '@아이디' }))),
     sec('축', null, axisRow('top', '위'), axisRow('bottom', '아래'), axisRow('left', '왼쪽'), axisRow('right', '오른쪽')),
-    sec('사분면', null, names.map((n, i) => h('div', { class: 'quad' },
+    sec('사분면', null, toggle('보조 문구 사용', () => doc.subs, v => { doc.subs = v; }), names.map((n, i) => h('div', { class: 'quad' },
       h('div', { class: 'q-head' }, n, colors(n + ' 배경색', () => doc.quads[i].fill, v => { doc.quads[i].fill = v; }, { none: true, colors: ['#FDECEC', '#FFF6DB', '#EAF6EC', '#E8F1FC'] })),
       field(n + ' 문구', () => doc.quads[i].title, v => { doc.quads[i].title = v; }, { hint: '문구' }),
-      field(n + ' 보조 문구', () => doc.quads[i].sub, v => { doc.quads[i].sub = v; }, { hint: '보조 문구' })))),
+      doc.subs ? field(n + ' 보조 문구', () => doc.quads[i].sub, v => { doc.quads[i].sub = v; }, { hint: '보조 문구' }) : null))),
     more('ticks', '가로축 눈금 문구',
       h('div', { class: 'stackf' }, h('span', { class: 'lb' }, '윗줄 (왼쪽부터)')), h('div', { class: 'ticks' }, [0, 1, 2, 3, 4, 5].map(i => tick('above', i))),
       h('div', { class: 'stackf' }, h('span', { class: 'lb' }, '아랫줄 (왼쪽부터)')), h('div', { class: 'ticks' }, [0, 1, 2, 3, 4, 5].map(i => tick('below', i))),
@@ -684,7 +729,7 @@ function boardPanel() {
 }
 
 const LOOKS = {
-  basic: '<rect width="120" height="96" fill="#fff"/><path d="M20 24H100M20 41H100M20 58H100M20 75H100M20 24V75M40 24V75M80 24V75M100 24V75" stroke="#E6E6E6"/><path d="M24 49.5H96M60 28V71" stroke="#111" stroke-width="2.6"/><path d="M19 49.5l7-4v8zM101 49.5l-7-4v8zM60 23l-4 7h8zM60 76l-4-7h8z" fill="#111"/><rect x="8" y="8" width="34" height="6" rx="1" fill="#222"/><rect x="53" y="14" width="14" height="5" rx="1" fill="#B3130B"/><rect x="53" y="80" width="14" height="5" rx="1" fill="#2B56B0"/><circle cx="82" cy="34" r="6" fill="#F2B8C6"/><circle cx="42" cy="63" r="6" fill="#A9C7EF"/>',
+  basic: '<rect width="120" height="96" fill="#fff"/><path d="M20 24H100M20 41H100M20 58H100M20 75H100M20 24V75M40 24V75M80 24V75M100 24V75" stroke="#E6E6E6"/><path d="M24 49.5H96M60 28V71" stroke="#111" stroke-width="2.6"/><path d="M19 49.5l7-4v8zM101 49.5l-7-4v8zM60 23l-4 7h8zM60 76l-4-7h8z" fill="#111"/><rect x="8" y="8" width="34" height="6" rx="1" fill="#222"/><rect x="53" y="14" width="14" height="5" rx="1" fill="#111"/><rect x="53" y="80" width="14" height="5" rx="1" fill="#111"/><circle cx="82" cy="34" r="6" fill="#F2B8C6"/><circle cx="42" cy="63" r="6" fill="#A9C7EF"/>',
   clean: '<rect width="120" height="96" fill="#EFEFEF"/><rect x="18" y="6" width="84" height="13" rx="3" fill="#fff"/><g fill="#C9CEDB"><circle cx="28" cy="12.5" r="3"/><circle cx="38" cy="12.5" r="3"/><circle cx="48" cy="12.5" r="3"/><circle cx="66" cy="12.5" r="3"/><circle cx="76" cy="12.5" r="3"/></g><rect x="20" y="26" width="80" height="60" fill="#fff" stroke="#111" stroke-width="2.6"/><path d="M20 56H100M60 26V86" stroke="#C4C4C4" stroke-dasharray="3 2.5"/><g fill="#D3D9E9"><rect x="33" y="40" width="24" height="5"/><rect x="63" y="40" width="20" height="5"/><rect x="39" y="67" width="18" height="5"/><rect x="63" y="67" width="26" height="5"/></g><circle cx="88" cy="35" r="5" fill="#F5B97A"/><circle cx="30" cy="74" r="5" fill="#8DB6EE"/>'
 };
 function stylePanel() {
@@ -804,6 +849,7 @@ menu.addEventListener('click', e => {
   if (act === 'example') { replaceDoc(exampleDoc(doc.style)); toast('예시를 열었어요', '되돌리기', undo); }
 });
 
+const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return;
   const cmd = e.ctrlKey || e.metaKey, typing = e.target.matches?.('input:not([type=range]):not([type=checkbox]):not([type=color]),textarea,select'), key = e.key.toLowerCase();
@@ -816,6 +862,19 @@ addEventListener('keydown', e => {
     if (e.key === 'Escape') { picked = null; return redraw(); }
     const r = scene.regions.find(r => r.path === picked);
     if (e.key === 'Enter' && r && (e.target === board || e.target === document.body)) { e.preventDefault(); return startInline(r); }
+    const m = ARROWS[e.key];
+    if (r && getPath(picked) && (e.target === board || e.target === document.body)) {
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return wipeText(); }
+      if (m) {
+        e.preventDefault();
+        const s = e.shiftKey ? 20 : 4;
+        live(() => setPos(picked, r.off[0] + m[0] * s, r.off[1] + m[1] * s));
+        render();
+        clearTimeout(nudge);
+        nudge = setTimeout(commit, 400);
+        return;
+      }
+    }
   }
   if (!it) return;
   if (cmd && key === 'd') { e.preventDefault(); return duplicate(); }
@@ -823,7 +882,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return remove(); }
   if (e.target !== board && e.target !== document.body && !e.target.closest?.('.chip')) return;
   if (e.key === 'Enter' && e.target === board) { e.preventDefault(); return openPrimary(it); }
-  const m = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  const m = ARROWS[e.key];
   if (!m) return;
   e.preventDefault();
   const b = scene.boxes.find(b => b.id === it.id), s = e.shiftKey ? 20 : 4, L = scene.L;

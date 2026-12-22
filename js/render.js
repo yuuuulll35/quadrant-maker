@@ -226,21 +226,38 @@ function legendLayout(ctx, d, t, x, y, w) {
 
 const scaleOf = (t, path) => t.scale[path] || 1;
 
+const AXIS_HINT = { top: '위', bottom: '아래', left: '왼쪽', right: '오른쪽' };
+function axisLabel(ctx, d, t, k, room) {
+  const a = d.axis[k], basic = d.style === 'basic', ghost = !a.text && !a.icon;
+  const text = a.text || (ghost ? AXIS_HINT[k] : ''), size = t.sizes.axis * scaleOf(t, `axis.${k}.text`);
+  const icon = a.icon ? size * 1.12 : 0, gap = icon && text ? 10 : 0;
+  const style = { text: text || ' ', font: t.fonts.board, heavy: true, size, color: t.axis[k], shade: t.grad[k], align: 'center', shrink: true, lh: 1.2, alpha: ghost ? 0.25 : 0 };
+  if (!basic) Object.assign(style, { stroke: t.bg, strokeW: 12 });
+  let b = block(ctx, { ...style, maxW: 9999 });
+  const stack = !!icon && !!text && b.w + gap + icon > room;
+  b = block(ctx, { ...style, maxW: stack ? room : room - icon - gap });
+  const tw = text ? b.w : 0;
+  return { b, icon, gap, stack, ghost, tot: stack ? Math.max(tw, icon) : tw + gap + icon };
+}
+
 function layoutBoard(ctx, d) {
   const t = themeOf(d), [W, H] = RATIOS[t.ratio], basic = d.style === 'basic', S = t.sizes;
   const L = { W, H, t, basic };
-  const sc = p => scaleOf(t, p), room0 = basic ? 158 : 100;
-  let side = room0;
-  for (const k of ['left', 'right']) {
-    const p = `axis.${k}.text`, z = sc(p);
-    if (z <= 1 || !d.axis[k].text) continue;
-    const w = block(ctx, { text: d.axis[k].text, size: S.axis * z, font: t.fonts.board, heavy: true, maxW: 9999, shrink: true }).w;
-    side = Math.max(side, Math.min(room0 * z, 340, basic ? w + 32 : w / 2 + 14));
+  const sc = p => scaleOf(t, p), M = 56;
+  let side = 100, sideR = 0;
+  if (basic) {
+    L.sides = {};
+    for (const k of ['left', 'right']) L.sides[k] = axisLabel(ctx, d, t, k, sc(`axis.${k}.text`) > 1 ? 300 : 150);
+    side = M + L.sides.left.tot + 24;
+    sideR = M + L.sides.right.tot + 24;
+  } else for (const k of ['left', 'right']) {
+    const z = sc(`axis.${k}.text`);
+    if (z > 1 && d.axis[k].text) side = Math.max(side, Math.min(100 * z, 340, axisLabel(ctx, d, t, k, 9999).b.w / 2 + 14));
   }
-  const x0 = side, x1 = W - side, half = basic ? 0 : t.lineW / 2;
-  const hl = x0 - half, hr = x1 + half, hx = t.align === 'left' ? hl : t.align === 'right' ? hr : W / 2;
+  const x0 = side, x1 = W - (sideR || side), half = t.lineW / 2;
+  const hl = basic ? M : x0 - half, hr = W - hl, hx = t.align === 'left' ? hl : t.align === 'right' ? hr : (x0 + x1) / 2;
   let y = basic ? 46 : 52;
-  const head = { align: t.align, maxW: hr - hl };
+  const head = { align: t.align, maxW: t.align === 'center' ? 2 * Math.min(hx - hl, hr - hx) : hr - hl };
   const stack = (key, o, gap) => {
     const b = block(ctx, { ...head, ...o });
     if (y > 52) y += gap;
@@ -269,7 +286,7 @@ function layoutBoard(ctx, d) {
     y1 = H - botLines * botS * 0.6 - 48;
   }
   y0 = Math.min(y0, H - 420); y1 = Math.max(y1, y0 + 260);
-  Object.assign(L, { x0, x1, y0, y1, pw: x1 - x0, ph: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 });
+  Object.assign(L, { hl, hr, x0, x1, y0, y1, pw: x1 - x0, ph: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 });
   return L;
 }
 
@@ -326,9 +343,19 @@ function drawBoard(ctx, d, o = {}) {
   const hide = p => edit && o.editing === p;
   const reg = (path, r, b) => {
     const mw = 60, mh = 26, w = Math.max(mw, r.w), h = Math.max(mh, r.h);
-    regions.push({ path, x: r.x - (w - r.w) / 2, y: r.y - (h - r.h) / 2, w, h, size: b.size, font: b.font, heavy: b.heavy, color: b.color, align: b.align || 'left', lh: b.lh || 1.25, maxW: b.maxW, shade: b.shade, raw: r });
+    regions.push({ path, x: r.x - (w - r.w) / 2, y: r.y - (h - r.h) / 2, w, h, size: b.size, font: b.font, heavy: b.heavy, color: b.color, align: b.align || 'left', lh: b.lh || 1.25, maxW: b.maxW, shade: b.shade, raw: r, off: b.off || [0, 0] });
+  };
+  const shift = (path, b, x, y, pad = b.pad || [0, 0, 0]) => {
+    const o = t.pos[path];
+    if (!o) return [0, 0];
+    const left = b.align === 'center' ? x - b.w / 2 : b.align === 'right' ? x - b.w : x;
+    const minX = 6 - left + pad[0], minY = 6 - y + pad[2];
+    return [clamp(o[0], minX, Math.max(minX, W - 6 - b.w - left - pad[1])), clamp(o[1], minY, Math.max(minY, H - 6 - b.h - y))];
   };
   const put = (path, b, x, y) => {
+    const [ox, oy] = shift(path, b, x, y);
+    x += ox; y += oy;
+    b = { ...b, off: [ox, oy] };
     if (hide(path)) { b = { ...b, alpha: 0.001 }; }
     reg(path, paint(ctx, b, x, y), b);
   };
@@ -357,7 +384,8 @@ function drawBoard(ctx, d, o = {}) {
   if (L.credit) put('credit', L.credit, ...L.creditAt);
   if (L.desc) put('desc', L.desc, ...L.descAt);
 
-  d.quads.forEach((q, i) => {
+  d.quads.forEach((quad, i) => {
+    const q = d.subs ? quad : { ...quad, sub: '' };
     const rightQ = i % 2, low = i > 1;
     if (!q.title && !q.sub && !edit) return;
     const mw = pw / 2 - (basic ? 50 : 40), mh = ph / 2 - 50;
@@ -412,28 +440,33 @@ function drawBoard(ctx, d, o = {}) {
   }
 
   for (const k of ['top', 'bottom', 'left', 'right']) {
-    const a = d.axis[k], horiz = k === 'left' || k === 'right', ghost = !a.text && !a.icon;
+    const horiz = k === 'left' || k === 'right', path = `axis.${k}.text`;
+    const { b, icon, gap, stack, ghost, tot } = L.sides?.[k] || axisLabel(ctx, d, t, k, horiz ? x0 * 1.7 : pw * 0.8);
     if (ghost && !edit) continue;
-    const text = a.text || (ghost ? { top: '위', bottom: '아래', left: '왼쪽', right: '오른쪽' }[k] : '');
-    const room = horiz ? (basic ? x0 - 24 : x0 * 1.7) : pw * 0.8;
-    const axisS = S.axis * sc(`axis.${k}.text`), icon = a.icon ? axisS * 1.12 : 0, gap = icon && text ? 10 : 0;
-    const style = { text: text || ' ', font: t.fonts.board, heavy: true, size: axisS, color: t.axis[k], shade: t.grad[k], align: 'center', shrink: true, lh: 1.2, alpha: ghost ? 0.25 : 0 };
-    if (!basic) Object.assign(style, { stroke: t.bg, strokeW: 12 });
-    let b = block(ctx, { ...style, maxW: 9999 });
-    const stack = icon && text && b.w + gap + icon > room;
-    b = block(ctx, { ...style, maxW: stack ? room : room - icon - gap });
-    const tw = text ? b.w : 0, tot = stack ? Math.max(tw, icon) : tw + gap + icon;
     let mx, my;
-    if (horiz) { mx = basic ? (k === 'left' ? x0 / 2 - 2 : W - x0 / 2 + 2) : k === 'left' ? x0 : x1; my = cy; }
-    else { mx = cx; my = basic ? (k === 'top' ? y0 - 14 - b.h / 2 : y1 + 16 + b.h / 2) : k === 'top' ? y0 : y1; }
+    if (!horiz) { mx = cx; my = basic ? (k === 'top' ? y0 - 14 - b.h / 2 : y1 + 16 + b.h / 2) : k === 'top' ? y0 : y1; }
+    else {
+      my = cy;
+      if (!basic) mx = k === 'left' ? x0 : x1;
+      else if (icon) mx = k === 'left' ? L.hl + tot / 2 : L.hr - tot / 2;
+      else {
+        ctx.font = fontCss(b.font, b.size, b.heavy); ctx.textAlign = 'center';
+        const ink = Math.max(...b.lines.map(l => { const m = ctx.measureText(l); return k === 'left' ? m.actualBoundingBoxLeft : m.actualBoundingBoxRight; }));
+        mx = k === 'left' ? L.hl + ink : L.hr - ink;
+      }
+    }
+    const tx = mx + (icon && !stack ? (k === 'left' ? 1 : -1) * (icon + gap) / 2 : 0), ty = my - b.h / 2 + (stack ? (icon + 4) / 2 : 0);
+    const over = Math.max(0, (icon - b.w) / 2);
+    if (icon) b.pad = stack ? [over, over, icon + 4] : k === 'left' ? [icon + gap, 0, 0] : [0, icon + gap, 0];
+    const [ox, oy] = shift(path, b, tx, ty);
     if (stack) {
       const top = my - (icon + 4 + b.h) / 2;
-      drawEmoji(ctx, d, a.icon, mx - icon / 2, top, icon, px);
-      put(`axis.${k}.text`, b, mx, top + icon + 4);
+      drawEmoji(ctx, d, d.axis[k].icon, mx - icon / 2 + ox, top + oy, icon, px);
+      put(path, b, tx, ty);
     } else {
       const lead = k === 'left';
-      if (icon) drawEmoji(ctx, d, a.icon, lead ? mx - tot / 2 : mx + tot / 2 - icon, my - icon / 2, icon, px);
-      put(`axis.${k}.text`, b, mx + (icon ? (lead ? 1 : -1) * (icon + gap) / 2 : 0), my - b.h / 2);
+      if (icon) drawEmoji(ctx, d, d.axis[k].icon, (lead ? mx - tot / 2 : mx + tot / 2 - icon) + ox, my - icon / 2 + oy, icon, px);
+      put(path, b, tx, ty);
     }
   }
 
@@ -475,6 +508,12 @@ function drawBoard(ctx, d, o = {}) {
     boxes.push({ id: it.id, it, ...b });
   }
 
+  if (edit && o.guide != null) {
+    ctx.save();
+    ctx.strokeStyle = '#F0447A'; ctx.lineWidth = ui;
+    ctx.beginPath(); ctx.moveTo(o.guide, 0); ctx.lineTo(o.guide, H); ctx.stroke();
+    ctx.restore();
+  }
   if (edit) {
     const sel = boxes.find(b => b.id === o.selected);
     if (o.hover && o.hover !== o.picked) {

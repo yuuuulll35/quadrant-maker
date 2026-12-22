@@ -8,7 +8,7 @@ const assets = { images: new Map(), fonts: new Map() };
 
 function blankDoc(style = 'basic') {
   return {
-    style, emojiStyle: 'fluent',
+    style, emojiStyle: 'fluent', subs: false,
     title: '', credit: '', desc: '', center: '',
     axis: {
       top: { text: '', icon: '' }, bottom: { text: '', icon: '' },
@@ -60,6 +60,7 @@ const hex = (v, d = '') => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? 
 const bool = (v, d) => typeof v === 'boolean' ? v : d;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
+const OLD_AXIS = { top: ['#B3130B', '#200302'], bottom: ['#2B56B0', '#080F20'], left: ['#D9A400', '#271D00'], right: ['#D9702B', '#271408'] };
 const TEXT_PATH = /^(title|credit|desc|center|axis\.(top|bottom|left|right)\.text|quads\.[0-3]\.(title|sub)|ticks\.(above|below)\.[0-5])$/;
 
 function cleanDoc(raw) {
@@ -69,6 +70,7 @@ function cleanDoc(raw) {
   for (const k of ['title', 'credit', 'desc', 'center']) d[k] = str(r[k]);
   for (const k in d.axis) d.axis[k] = { text: str(r.axis?.[k]?.text), icon: str(r.axis?.[k]?.icon, 24) };
   d.quads = d.quads.map((_, i) => ({ title: str(r.quads?.[i]?.title), sub: str(r.quads?.[i]?.sub), fill: hex(r.quads?.[i]?.fill) }));
+  d.subs = bool(r.subs, d.quads.some(q => q.sub));
   for (const k in d.ticks) d.ticks[k] = d.ticks[k].map((_, i) => str(r.ticks?.[k]?.[i], 60));
   for (const s in d.themes) {
     const a = d.themes[s], b = r.themes?.[s] || {};
@@ -80,8 +82,13 @@ function cleanDoc(raw) {
     for (const k in a.axis) a.axis[k] = hex(b.axis?.[k], a.axis[k]);
     if (b.grad && typeof b.grad === 'object') for (const k in a.grad) a.grad[k] = hex(b.grad[k]);
     else if (r.themes && s === 'basic') {
-      for (const k in a.axis) a.grad[k] = darker(a.axis[k]);
       if (a.quad.toUpperCase() === '#C2C2C2') a.quad = '#000000';
+    }
+    if (b.pos && typeof b.pos === 'object') {
+      for (const [k, v] of Object.entries(b.pos)) if (TEXT_PATH.test(k) && Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1])) a.pos[k] = [clamp(v[0], -2000, 2000), clamp(v[1], -2000, 2000)];
+    } else if (r.themes && s === 'basic') for (const k in OLD_AXIS) {
+      if (a.axis[k].toUpperCase() === OLD_AXIS[k][0]) a.axis[k] = '#000000';
+      if (a.grad[k].toUpperCase() === OLD_AXIS[k][1]) a.grad[k] = '';
     }
     if (['left', 'center', 'right'].includes(b.align)) a.align = b.align;
     else if (r.themes && ['#9A9A9A', '#4A62AE'].includes(a.desc.toUpperCase())) a.desc = THEMES[s].desc;

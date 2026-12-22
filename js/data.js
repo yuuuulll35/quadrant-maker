@@ -38,10 +38,10 @@ const THEMES = {
     ratio: '1:1', align: 'left', bg: '#FFFFFF', plotBg: '#FFFFFF', line: '#000000', lineW: 8,
     grid: true, gridColor: '#EFEFEF', legend: false, count: false,
     title: '#1B1B1B', desc: '#5F6268', credit: '#9599A0', quad: '#000000', tick: '#D0D0D0', name: '#111111',
-    axis: { top: '#B3130B', bottom: '#2B56B0', left: '#D9A400', right: '#D9702B' },
+    axis: { top: '#000000', bottom: '#000000', left: '#000000', right: '#000000' },
     sizes: { title: 58, axis: 46, quad: 36, name: 17 },
-    grad: { title: '', quad: '', top: '#200302', bottom: '#080F20', left: '#271D00', right: '#271408' },
-    scale: {},
+    grad: { title: '', quad: '', top: '', bottom: '', left: '', right: '' },
+    scale: {}, pos: {},
     fonts: { title: 'dohyeon', desc: 'pretendard', board: 'dohyeon', name: 'pretendard' }
   },
   clean: {
@@ -51,7 +51,7 @@ const THEMES = {
     axis: { top: '#17181B', bottom: '#17181B', left: '#17181B', right: '#17181B' },
     sizes: { title: 48, axis: 28, quad: 50, name: 18 },
     grad: { title: '', quad: '', top: '', bottom: '', left: '', right: '' },
-    scale: {},
+    scale: {}, pos: {},
     fonts: { title: 'pretendard', desc: 'pretendard', board: 'pretendard', name: 'pretendard' }
   }
 };
@@ -69,6 +69,7 @@ const EMOJI = {
 const SWATCHES = ['#111111', '#FFFFFF', '#9AA0A6', '#E5484D', '#F5A524', '#FFE14D', '#46A758', '#4AA3F0', '#8E4EC6', '#F28CB8'];
 
 const I = {
+  home: '<path d="M4 4v5h5M4.6 9A8 8 0 114 13"/>',
   left: '<path d="M4 6h16M4 12h10M4 18h13"/>',
   center: '<path d="M4 6h16M7 12h10M5.5 18h13"/>',
   right: '<path d="M4 6h16M10 12h10M7 18h13"/>',
