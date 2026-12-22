@@ -208,14 +208,19 @@ function emojiDialog(style, onPick, clearable) {
 }
 
 function fontDialog(current, onPick, onDelete) {
-  Object.keys(FONTS).forEach(loadFontCss);
+  const shown = (key, f) => previews.get(key) || f.family;
   const list = h('div', { class: 'fontlist' }), pages = pager(list, 150, 48);
   const all = [...[...assets.fonts].map(([id, f]) => ['u:' + id, f, true]), ...Object.entries(FONTS)];
   const cells = all.map(([key, f, mine]) => () => h('div', { class: 'f', 'data-on': key === current },
-    h('button', { type: 'button', title: f.name, style: `font-family:"${f.family}",sans-serif`, onclick: () => { onPick(key); dlg.close(); } }, f.name),
+    h('button', { type: 'button', title: f.name, 'data-key': key, style: `font-family:"${shown(key, f)}",sans-serif`, onclick: () => { onPick(key); dlg.close(); } }, f.name),
     mine && h('button', { class: 'btn icon', 'aria-label': f.name + ' 삭제', onclick: () => { onDelete(key); dlg.close(); } }, svg('trash'))));
   const dlg = openDialog('글꼴 고르기', h('div', {}, list, pages.nav), [h('button', { class: 'btn wide', onclick: () => { dlg.close(); pickFont(onPick); } }, '내 글꼴 파일 첨부')], 'mid');
   pages.set(cells, cells.length, Math.max(0, all.findIndex(a => a[0] === current)));
+  loadFontCss('galmuri');
+  within(loadPreviews(), 5000).then(() => {
+    if (previews.size) list.querySelectorAll('[data-key]').forEach(b => { b.style.fontFamily = `"${shown(b.dataset.key, FONTS[b.dataset.key] || assets.fonts.get(b.dataset.key.slice(2)))}",sans-serif`; });
+    else Object.keys(FONTS).forEach(loadFontCss);
+  });
 }
 
 async function download(blob, name) {
@@ -227,12 +232,13 @@ async function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   return true;
 }
-const fileName = d => (d.title.replace(/[\\/:*?"<>|\n\r\t.]+/g, ' ').trim().slice(0, 40) || '사분면');
+const fileName = d => (str(d.title.replace(/[\\/:*?"<>|.\p{Cc}\u202A-\u202E\u2066-\u2069]+/gu, ' ').trim(), 40).trim() || '사분면');
 
 async function renderBlob(d, scale, type) {
   await Promise.all([ensureFonts(d), ensureEmoji(d)]);
   const [W, H] = RATIOS[themeOf(d).ratio], cv = document.createElement('canvas');
-  cv.width = W * scale; cv.height = H * scale;
+  if (isIOS) scale = Math.min(scale, Math.sqrt(16700000 / (W * H)));
+  cv.width = Math.floor(W * scale); cv.height = Math.floor(H * scale);
   const c = cv.getContext('2d');
   c.scale(scale, scale);
   drawBoard(c, d, { px: scale });

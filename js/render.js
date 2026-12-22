@@ -1,6 +1,7 @@
 'use strict';
 
 const themeOf = d => d.themes[d.style];
+const hasLegend = d => d.style === 'clean' && themeOf(d).legend;
 const FALLBACK = '"Pretendard Variable","Apple SD Gothic Neo","Malgun Gothic",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji"';
 
 function fontInfo(key) {
@@ -28,6 +29,24 @@ function loadFontCss(key) {
   return cssLoaded.get(key);
 }
 
+const previews = new Map();
+let previewRun = null;
+function loadPreviews() {
+  return previewRun = previewRun || (async () => {
+    const web = Object.entries(FONTS).filter(([, f]) => f.css.includes('fonts.googleapis.com'));
+    const text = [...new Set(web.map(([, f]) => f.name).join(''))].join('');
+    const url = 'https://fonts.googleapis.com/css2?' + web.map(([, f]) => 'family=' + encodeURIComponent(f.family)).join('&') + '&text=' + encodeURIComponent(text);
+    const css = await (await fetch(url)).text();
+    await Promise.all(web.map(async ([key, f]) => {
+      const rule = css.split('@font-face').find(r => r.includes(`'${f.family}'`)), src = rule?.match(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/)?.[1];
+      if (!src) throw new Error('preview');
+      const face = await new FontFace('preview-' + key, `url(${src})`).load();
+      document.fonts.add(face);
+      previews.set(key, 'preview-' + key);
+    }));
+  })().catch(() => { previewRun = null; });
+}
+
 const fontDone = new Set();
 async function ensureFonts(d) {
   const t = themeOf(d), head = d.credit + d.desc;
@@ -39,9 +58,13 @@ async function ensureFonts(d) {
   await Promise.all(need.map(async ([key, text]) => {
     const chars = [...new Set(text)].sort().join(''), tag = key + '|' + chars;
     if (fontDone.has(tag)) return;
-    await loadFontCss(key);
-    await Promise.all([true, false].map(h => document.fonts.load(fontCss(key, 40, h), chars).catch(() => {})));
-    if (cssLoaded.has(key) || key.startsWith('u:')) fontDone.add(tag);
+    let got = false;
+    await within((async () => {
+      await loadFontCss(key);
+      await Promise.all([true, false].map(h => document.fonts.load(fontCss(key, 40, h), chars).catch(() => {})));
+      got = true;
+    })(), 8000);
+    if (got && cssLoaded.has(key) || key.startsWith('u:')) fontDone.add(tag);
     fresh = true;
   }));
   return fresh;
@@ -57,10 +80,11 @@ function emojiAsset(ch) {
   let e = emojiCache.get(ch);
   if (!e) {
     e = { ready: false, failed: false };
-    e.done = loadImg(emojiUrl(ch), true).catch(() => [...ch].length === 1 ? loadImg(emojiUrl(ch, true), true) : Promise.reject())
-      .then(img => { Object.assign(e, { ready: true, w: img.naturalWidth, h: img.naturalHeight, mips: [img] }); })
+    const got = loadImg(emojiUrl(ch), true).catch(() => [...ch].length === 1 ? loadImg(emojiUrl(ch, true), true) : Promise.reject())
+      .then(img => { Object.assign(e, { ready: true, failed: false, w: img.naturalWidth, h: img.naturalHeight, mips: [img] }); })
       .catch(() => { e.failed = true; })
       .then(() => window.dispatchEvent(new Event('assetready')));
+    e.done = within(got, 8000).then(() => { if (!e.ready) e.failed = true; });
     emojiCache.set(ch, e);
   }
   return e;
@@ -164,6 +188,10 @@ function block(ctx, o) {
     if ((!tooWide && !tooTall) || size <= 8) break;
     size *= tooWide ? Math.max(0.5, Math.min(0.97, o.maxW / w)) : 0.92;
   }
+  if (o.shrink && w > o.maxW + 1) {
+    lines = wrap(ctx, o.text, Math.max(o.maxW, size));
+    w = Math.max(...lines.map(l => ctx.measureText(l).width));
+  }
   return { ...o, size, lines, w, h: lines.length * size * (o.lh || 1.25) };
 }
 
@@ -196,19 +224,27 @@ function paint(ctx, b, x, y) {
 
 const darker = c => '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.18).toString(16).padStart(2, '0')).join('');
 
-function legendLayout(ctx, d, t, x, y, w) {
+function legendLayout(ctx, d, t, x, y, w, maxH) {
+  let g = null;
+  for (let k = 1; k > 0.2; k *= 0.86) {
+    g = legendAt(ctx, d, t, x, y, w, k);
+    if (!g || g.h <= maxH) break;
+  }
+  return g;
+}
+function legendAt(ctx, d, t, x, y, w, k) {
   const items = d.items.filter(i => i.kind !== 'text');
-  if (!t.legend || !items.length) return null;
+  if (!hasLegend(d) || !items.length) return null;
   const groups = [];
   for (const it of items) {
     let g = groups.find(g => g.name === it.group);
     if (!g) groups.push(g = { name: it.group, items: [] });
     g.items.push(it);
   }
-  const cw = 84, chh = 82, pad = 22, right = x + w - pad, cells = [], labels = [];
+  const cw = 84 * k, chh = 82 * k, pad = 22, right = x + w - pad, cells = [], labels = [];
   let cx = x + pad, cy = y + 16;
   groups.forEach((g, n) => {
-    const lb = g.name ? block(ctx, { text: g.name, size: 24, font: t.fonts.board, heavy: true, color: '#17181B', maxW: 150, shrink: true }) : null;
+    const lb = g.name ? block(ctx, { text: g.name, size: 24 * k, font: t.fonts.board, heavy: true, color: '#17181B', maxW: 150 * k, shrink: true }) : null;
     const lw = lb ? lb.w + 14 : 0;
     if (n && cx + 26 + lw + g.items.length * cw > right) { cx = x + pad; cy += chh; }
     else if (n) cx += 26;
@@ -221,7 +257,7 @@ function legendLayout(ctx, d, t, x, y, w) {
       cx += cw;
     }
   });
-  return { x, y, w, h: cy + chh + 4 - y, cells, labels, count: items.length };
+  return { x, y, w, h: cy + chh + 4 - y, k, cells, labels, count: items.length };
 }
 
 const scaleOf = (t, path) => t.scale[path] || 1;
@@ -230,7 +266,7 @@ const AXIS_HINT = { top: '위', bottom: '아래', left: '왼쪽', right: '오른
 function axisLabel(ctx, d, t, k, room) {
   const a = d.axis[k], basic = d.style === 'basic', ghost = !a.text && !a.icon;
   const text = a.text || (ghost ? AXIS_HINT[k] : ''), size = t.sizes.axis * scaleOf(t, `axis.${k}.text`);
-  const icon = a.icon ? size * 1.12 : 0, gap = icon && text ? 10 : 0;
+  const icon = a.icon ? Math.min(size * 1.12, room * 0.6) : 0, gap = icon && text ? 10 : 0;
   const style = { text: text || ' ', font: t.fonts.board, heavy: true, size, color: t.axis[k], shade: t.grad[k], align: 'center', shrink: true, lh: 1.2, alpha: ghost ? 0.25 : 0 };
   if (!basic) Object.assign(style, { stroke: t.bg, strokeW: 12 });
   let b = block(ctx, { ...style, maxW: 9999 });
@@ -269,11 +305,11 @@ function layoutBoard(ctx, d) {
     L[key + 'At'] = [hx + (Math.abs(nudge) < b.size * 0.2 ? nudge : 0), y];
     y += b.h;
   };
-  if (d.title || basic) stack('title', { text: d.title || '제목', size: S.title * sc('title'), font: t.fonts.title, heavy: true, color: t.title, shade: t.grad.title, lh: 1.18 }, 0);
-  if (d.desc) stack('desc', { text: d.desc, size: 25 * sc('desc'), font: t.fonts.desc, color: t.desc, lh: 1.45 }, 8);
-  if (d.credit) stack('credit', { text: d.credit, size: 19 * sc('credit'), font: t.fonts.desc, color: t.credit, lh: 1.4 }, d.desc ? 4 : 8);
+  if (d.title || basic) stack('title', { text: d.title || '제목', size: S.title * sc('title'), font: t.fonts.title, heavy: true, color: t.title, shade: t.grad.title, lh: 1.18, maxH: H * 0.4 }, 0);
+  if (d.desc) stack('desc', { text: d.desc, size: 25 * sc('desc'), font: t.fonts.desc, color: t.desc, lh: 1.45, maxH: H * 0.2 }, 8);
+  if (d.credit) stack('credit', { text: d.credit, size: 19 * sc('credit'), font: t.fonts.desc, color: t.credit, lh: 1.4, maxH: H * 0.1 }, d.desc ? 4 : 8);
   if (y > 52) y += basic ? 14 : 22;
-  L.legend = legendLayout(ctx, d, t, hl, y, hr - hl);
+  L.legend = legendLayout(ctx, d, t, hl, y, hr - hl, H * 0.36);
   if (L.legend) y = L.legend.y + L.legend.h + (t.count ? 32 : 6);
   const topLines = Math.max(1, d.axis.top.text.split('\n').length), botLines = Math.max(1, d.axis.bottom.text.split('\n').length);
   const topS = S.axis * sc('axis.top.text'), botS = S.axis * sc('axis.bottom.text');
@@ -482,12 +518,12 @@ function drawBase(ctx, d, o) {
     ctx.fillStyle = basic ? '#F6F6F6' : '#FBFBFB'; ctx.fill();
     g.labels.forEach(l => paint(ctx, l.b, l.x, l.y));
     for (const c of g.cells) {
-      const s = 44, it = c.it, ar = it.kind === 'image' ? it.ar : 1, w = s * Math.min(1, ar), h = s * Math.min(1, 1 / ar);
+      const z = g.k, s = 44 * z, it = c.it, ar = it.kind === 'image' ? it.ar : 1, w = s * Math.min(1, ar), h = s * Math.min(1, 1 / ar);
       drawShape(ctx, d, L, it, c.x + (c.w - w) / 2, c.y + (s - h) / 2, w, h, px, s / it.size);
-      if (it.tag) { ctx.fillStyle = it.tag; ctx.fillRect(c.x + c.w / 2 + 22, c.y - 6, 11, 11); }
+      if (it.tag) { ctx.fillStyle = it.tag; ctx.fillRect(c.x + c.w / 2 + 22 * z, c.y - 6 * z, 11 * z, 11 * z); }
       if (it.name) {
-        const b = block(ctx, { text: it.name, size: 17, font: t.fonts.name, heavy: true, color: '#17181B', align: 'center', maxW: c.w - 6, shrink: true });
-        paint(ctx, b, c.x + c.w / 2, c.y + s + 4);
+        const b = block(ctx, { text: it.name, size: 17 * z, font: t.fonts.name, heavy: true, color: '#17181B', align: 'center', maxW: c.w - 6 * z, shrink: true });
+        paint(ctx, b, c.x + c.w / 2, c.y + s + 4 * z);
       }
     }
     if (t.count) {

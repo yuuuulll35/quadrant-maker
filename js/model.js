@@ -3,6 +3,8 @@
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const copy = o => JSON.parse(JSON.stringify(o));
+const MAX_ITEMS = 400;
+const within = (p, ms) => Promise.race([p, new Promise(ok => setTimeout(ok, ms))]);
 
 const assets = { images: new Map(), fonts: new Map() };
 
@@ -54,7 +56,8 @@ function exampleDoc(style = 'basic') {
 
 const isOldExample = d => d.title === '여행 스타일 사분면' && d.items.map(i => [i.x, i.y]).join() === '0.62,0.8,0.24,0.3,-0.8,0.26,-0.46,0.82,-0.3,-0.8,0.76,-0.76';
 
-const str = (v, n = 400) => typeof v === 'string' ? v.slice(0, n) : '';
+const str = (v, n = 400) => typeof v === 'string' ? v.slice(0, n).replace(/[\uD800-\uDBFF]$/, '') : '';
+const idText = v => typeof v === 'string' && /^\w{1,40}$/.test(v) ? v : '';
 const num = (v, a, b, d) => Number.isFinite(v) ? clamp(v, a, b) : d;
 const hex = (v, d = '') => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v : d;
 const bool = (v, d) => typeof v === 'boolean' ? v : d;
@@ -96,7 +99,7 @@ function cleanDoc(raw) {
     for (const k in a.sizes) a.sizes[k] = num(b.sizes?.[k], 8, 140, a.sizes[k]);
     for (const k in a.fonts) {
       const f = str(b.fonts?.[k], 40);
-      if (own(FONTS, f) || f.startsWith('u:')) a.fonts[k] = f;
+      if (own(FONTS, f) || /^u:\w+$/.test(f)) a.fonts[k] = f;
     }
     if (r.themes && !b.fonts?.desc) {
       if (a.fonts.name === 'galmuri') a.fonts.name = 'pretendard';
@@ -104,16 +107,16 @@ function cleanDoc(raw) {
     }
   }
   const seen = new Set();
-  d.items = (Array.isArray(r.items) ? r.items : []).slice(0, 400).filter(i => i && ['image', 'emoji', 'text'].includes(i.kind)).map(i => {
+  d.items = (Array.isArray(r.items) ? r.items : []).slice(0, MAX_ITEMS).filter(i => i && ['image', 'emoji', 'text'].includes(i.kind)).map(i => {
     const n = newItem(i.kind);
-    if (typeof i.id === 'string' && /^\w{1,40}$/.test(i.id) && !seen.has(i.id)) n.id = i.id;
+    if (idText(i.id) && !seen.has(i.id)) n.id = i.id;
     seen.add(n.id);
-    n.x = num(i.x, -4, 4, 0); n.y = num(i.y, -4, 4, 0);
+    n.x = num(i.x, -40, 40, 0); n.y = num(i.y, -40, 40, 0);
     n.name = str(i.name, 80); n.ns = num(i.ns, 0.4, 4, 1); n.showName = bool(i.showName, n.showName);
     n.size = num(i.size, 24, 600, 100); n.radius = num(i.radius, 0, 50, n.radius);
     n.border = num(i.border, 0, 40, 0); n.borderColor = hex(i.borderColor, '#111111'); n.fill = hex(i.fill);
     n.group = str(i.group, 40); n.tag = hex(i.tag);
-    n.emoji = str(i.emoji, 24); n.img = str(i.img, 40); n.ar = num(i.ar, 0.2, 5, 1);
+    n.emoji = str(i.emoji, 24); n.img = idText(i.img); n.ar = num(i.ar, 0.2, 5, 1);
     n.crop = { x: num(i.crop?.x, -20, 20, 0), y: num(i.crop?.y, -20, 20, 0), z: num(i.crop?.z, 0.05, 10, 1), r: num(i.crop?.r, 0, 3, 0) | 0, f: bool(i.crop?.f, false) };
     n.text = str(i.text); n.color = hex(i.color, '#111111'); n.shade = hex(i.shade); n.fs = num(i.fs, 10, 200, 26);
     return n;
@@ -242,14 +245,14 @@ async function unpackFile(text) {
 const store = {
   db: null,
   open() {
-    return new Promise(ok => {
+    return within(new Promise(ok => {
       try {
         const q = indexedDB.open('quadrant-maker', 1);
         q.onupgradeneeded = () => ['doc', 'images', 'fonts'].forEach(n => q.result.createObjectStore(n));
         q.onsuccess = () => { this.db = q.result; ok(true); };
         q.onerror = () => ok(false);
       } catch { ok(false); }
-    });
+    }), 4000);
   },
   run(name, mode, fn) {
     return new Promise((ok, no) => {
@@ -261,20 +264,31 @@ const store = {
   },
   putAsset(kind, id, v) { return this.run(kind, 'readwrite', s => s.put(v, id)).catch(() => store.onfail?.()); },
   dropFont(id) { return this.run('fonts', 'readwrite', s => s.delete(id)).catch(() => {}); },
-  putDoc(d) { return this.run('doc', 'readwrite', s => s.put(JSON.stringify(d), 'current')); },
-  async load() {
-    if (!this.db) return null;
-    const text = await this.run('doc', 'readonly', s => s.get('current'));
-    if (!text) return null;
-    const d = cleanDoc(JSON.parse(text)), used = usedAssets(d);
+  putDoc(text) { return this.run('doc', 'readwrite', s => s.put(text, 'current')); },
+  parse(text) {
+    try { const v = JSON.parse(text); return v && typeof v === 'object' ? cleanDoc(v) : null; } catch { return null; }
+  },
+  async load(last, tidy) {
+    let d = last ? this.parse(last) : null;
+    if (!this.db) return d;
+    if (!d) {
+      const text = await this.run('doc', 'readonly', s => s.get('current'));
+      d = text ? this.parse(text) : null;
+    }
+    if (!d) return null;
+    const used = usedAssets(d);
     for (const id of await this.run('images', 'readonly', s => s.getAllKeys())) {
-      if (!used.images.has(id)) { this.run('images', 'readwrite', s => s.delete(id)).catch(() => {}); continue; }
-      const v = await this.run('images', 'readonly', s => s.get(id));
-      await registerImage(id, v.src).catch(() => {});
+      if (!used.images.has(id)) {
+        if (tidy) this.run('images', 'readwrite', s => s.delete(id)).catch(() => {});
+        continue;
+      }
+      try { await registerImage(id, (await this.run('images', 'readonly', s => s.get(id))).src); } catch {}
     }
     for (const id of await this.run('fonts', 'readonly', s => s.getAllKeys())) {
-      const v = await this.run('fonts', 'readonly', s => s.get(id));
-      await registerFont(id, v.name, v.src).catch(() => {});
+      try {
+        const v = await this.run('fonts', 'readonly', s => s.get(id));
+        await registerFont(id, v.name, v.src);
+      } catch {}
     }
     return d;
   }
