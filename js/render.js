@@ -224,25 +224,35 @@ function legendLayout(ctx, d, t, x, y, w) {
   return { x, y, w, h: cy + chh + 4 - y, cells, labels, count: items.length };
 }
 
+const scaleOf = (t, path) => t.scale[path] || 1;
+
 function layoutBoard(ctx, d) {
   const t = themeOf(d), [W, H] = RATIOS[t.ratio], basic = d.style === 'basic', S = t.sizes;
   const L = { W, H, t, basic };
-  const side = basic ? 158 : 100, x0 = side, x1 = W - side, pad = basic ? 26 : x0;
+  const sc = p => scaleOf(t, p), room0 = basic ? 158 : 100;
+  let side = room0;
+  for (const k of ['left', 'right']) {
+    const p = `axis.${k}.text`, z = sc(p);
+    if (z <= 1 || !d.axis[k].text) continue;
+    const w = block(ctx, { text: d.axis[k].text, size: S.axis * z, font: t.fonts.board, heavy: true, maxW: 9999, shrink: true }).w;
+    side = Math.max(side, Math.min(room0 * z, 340, basic ? w + 32 : w / 2 + 14));
+  }
+  const x0 = side, x1 = W - side, pad = basic ? 26 : x0;
   let y = basic ? 24 : 36;
   const titleText = d.title || (basic ? '제목' : '');
   if (titleText) {
-    L.title = block(ctx, { text: titleText, size: S.title, font: t.fonts.title, heavy: true, color: t.title, maxW: (W - pad * 2) * (d.credit ? 0.7 : 1), lh: 1.15 });
+    L.title = block(ctx, { text: titleText, size: S.title * sc('title'), font: t.fonts.title, heavy: true, color: t.title, shade: t.grad.title, maxW: (W - pad * 2) * (d.credit ? 0.7 : 1), lh: 1.15 });
     L.titleAt = [pad, y];
   }
   const headH = L.title ? L.title.h : 0;
   if (d.credit) {
     const right = !basic;
-    L.credit = block(ctx, { text: d.credit, size: 19, font: t.fonts.name, color: basic ? t.desc : t.title, align: right ? 'right' : 'left', maxW: right ? 300 : W - pad * 2 - (L.title ? L.title.w : 0) - 18, lh: 1.35 });
+    L.credit = block(ctx, { text: d.credit, size: 19 * sc('credit'), font: t.fonts.name, color: basic ? t.desc : t.title, align: right ? 'right' : 'left', maxW: right ? 300 * Math.max(1, sc('credit')) : W - pad * 2 - (L.title ? L.title.w : 0) - 18, lh: 1.35 });
     L.creditAt = right ? [x1, y + 6] : [pad + (L.title ? L.title.w + 18 : 0), y + 8];
   }
   y += Math.max(headH, L.credit ? L.credit.h + 6 : 0);
   if (basic && d.desc) {
-    L.desc = block(ctx, { text: d.desc, size: 21, font: t.fonts.name, color: t.desc, maxW: W * 0.62, lh: 1.4 });
+    L.desc = block(ctx, { text: d.desc, size: 21 * sc('desc'), font: t.fonts.name, color: t.desc, maxW: W * (sc('desc') > 1 ? 0.92 : 0.62), lh: 1.4 });
     L.descAt = [pad + 2, y + 6];
     y += L.desc.h + 6;
   }
@@ -254,14 +264,15 @@ function layoutBoard(ctx, d) {
   }
   if (L.legend) y = L.legend.y + L.legend.h + (t.count ? 32 : 6);
   const topLines = Math.max(1, d.axis.top.text.split('\n').length), botLines = Math.max(1, d.axis.bottom.text.split('\n').length);
+  const topS = S.axis * sc('axis.top.text'), botS = S.axis * sc('axis.bottom.text');
   let y0, y1;
   if (basic) {
-    y0 = y + topLines * S.axis * 1.2 + 34;
-    y1 = H - botLines * S.axis * 1.2 - 52;
+    y0 = y + topLines * topS * 1.2 + 34;
+    y1 = H - botLines * botS * 1.2 - 52;
   } else {
-    y0 = y + topLines * S.axis * 0.6 + 14;
-    if (d.desc) L.desc = block(ctx, { text: d.desc, size: 21, font: t.fonts.name, color: t.desc, align: 'right', maxW: (x1 - x0) / 2 - 70, lh: 1.35 });
-    y1 = H - Math.max(botLines * S.axis * 0.6 + 46, L.desc ? L.desc.h + 40 : 0);
+    y0 = y + topLines * topS * 0.6 + 14;
+    if (d.desc) L.desc = block(ctx, { text: d.desc, size: 21 * sc('desc'), font: t.fonts.name, color: t.desc, align: 'right', maxW: (x1 - x0) / 2 - 70, lh: 1.35 });
+    y1 = H - Math.max(botLines * botS * 0.6 + 46, L.desc ? L.desc.h + 40 : 0);
     if (L.desc) L.descAt = [x1, y1 + 14];
   }
   y0 = Math.min(y0, H - 420); y1 = Math.max(y1, y0 + 260);
@@ -275,7 +286,7 @@ function itemBox(ctx, L, it) {
   const cx = clamp(L.cx + it.x * L.pw / 2, 12, L.W - 12), cy = clamp(L.cy - it.y * L.ph / 2, 12, L.H - 12);
   let w, h, b;
   if (textMode(it)) {
-    b = block(ctx, { text: it.text || '글자', size: it.fs, font: L.t.fonts.name, color: it.color, align: 'center', maxW: L.W * 0.7, lh: 1.4 });
+    b = block(ctx, { text: it.text || '글자', size: it.fs, font: L.t.fonts.name, color: it.color, shade: it.shade, align: 'center', maxW: L.W * 0.7, lh: 1.4 });
     w = b.w; h = b.h;
   } else {
     const ar = it.kind === 'image' ? it.ar : 1;
@@ -283,6 +294,8 @@ function itemBox(ctx, L, it) {
   }
   return { cx, cy, w, h, x: cx - w / 2, y: cy - h / 2, b };
 }
+
+const shapeText = (ctx, L, it, w, h, k = 1) => block(ctx, { text: it.text || '글자', size: it.fs * k, font: L.t.fonts.name, color: it.color, shade: it.shade, align: 'center', maxW: w * 0.84, maxH: h * 0.86, lh: 1.3 });
 
 function drawShape(ctx, d, L, it, x, y, w, h, px, small) {
   const r = it.radius / 100 * Math.min(w, h), k = small || 1, bw = it.border * k;
@@ -298,8 +311,8 @@ function drawShape(ctx, d, L, it, x, y, w, h, px, small) {
   } else if (it.kind === 'emoji') {
     const s = framed ? w * 0.74 : w;
     drawEmoji(ctx, d, it.emoji, x + (w - s) / 2, y + (h - s) / 2, s, px);
-  } else {
-    const b = block(ctx, { text: it.text || '글자', size: it.fs * k, font: L.t.fonts.name, color: it.color, align: 'center', maxW: w * 0.84, maxH: h * 0.86, lh: 1.3 });
+  } else if (!it.mute) {
+    const b = shapeText(ctx, L, it, w, h, k);
     paint(ctx, b, x + w / 2, y + h / 2 - b.h / 2);
   }
   ctx.restore();
@@ -314,11 +327,12 @@ function drawShape(ctx, d, L, it, x, y, w, h, px, small) {
 
 function drawBoard(ctx, d, o = {}) {
   const px = o.px || 1, edit = !!o.edit, L = layoutBoard(ctx, d), t = L.t, S = t.sizes, regions = [], ui = o.ui || 1;
+  const sc = p => scaleOf(t, p);
   const { W, H, x0, x1, y0, y1, pw, ph, cx, cy, basic } = L;
   const hide = p => edit && o.editing === p;
-  const reg = (path, r, b, extra) => {
+  const reg = (path, r, b) => {
     const mw = 60, mh = 26, w = Math.max(mw, r.w), h = Math.max(mh, r.h);
-    regions.push({ path, x: r.x - (w - r.w) / 2, y: r.y - (h - r.h) / 2, w, h, size: b.size, font: b.font, heavy: b.heavy, color: b.color, align: b.align || 'left', ...extra });
+    regions.push({ path, x: r.x - (w - r.w) / 2, y: r.y - (h - r.h) / 2, w, h, size: b.size, font: b.font, heavy: b.heavy, color: b.color, align: b.align || 'left', lh: b.lh || 1.25, maxW: b.maxW, shade: b.shade, raw: r });
   };
   const put = (path, b, x, y) => {
     if (hide(path)) { b = { ...b, alpha: 0.001 }; }
@@ -355,9 +369,9 @@ function drawBoard(ctx, d, o = {}) {
     const mw = pw / 2 - (basic ? 50 : 40), mh = ph / 2 - 50;
     const ghost = !q.title && !q.sub;
     const align = basic ? 'center' : rightQ ? 'left' : 'right';
-    const base = { font: t.fonts.board, color: t.quad, align, maxW: mw, lh: basic ? 1.22 : 1.28, alpha: ghost ? 0.5 : 0 };
-    const a = q.title || ghost ? block(ctx, { ...base, text: q.title || '사분면 문구', size: S.quad, heavy: true, maxH: mh * (q.sub ? 0.7 : 1) }) : null;
-    const b = q.sub ? block(ctx, { ...base, text: q.sub, size: S.quad * 0.78, heavy: !basic, maxH: mh - (a ? a.h : 0) }) : null;
+    const base = { font: t.fonts.board, color: t.quad, shade: t.grad.quad, align, maxW: mw, lh: basic ? 1.22 : 1.28, alpha: ghost ? 0.5 : 0 };
+    const a = q.title || ghost ? block(ctx, { ...base, text: q.title || '사분면 문구', size: S.quad * sc(`quads.${i}.title`), heavy: true, maxH: mh * (q.sub ? 0.7 : 1) }) : null;
+    const b = q.sub ? block(ctx, { ...base, text: q.sub, size: S.quad * 0.78 * sc(`quads.${i}.sub`), heavy: !basic, maxH: mh - (a ? a.h : 0) }) : null;
     const tx = basic ? (rightQ ? cx + pw / 4 : x0 + pw / 4) : rightQ ? cx + 22 : cx - 18;
     let ty = (low ? cy + ph / 4 : y0 + ph / 4) - ((a?.h || 0) + (b?.h || 0)) / 2;
     if (a) { put(`quads.${i}.title`, a, tx, ty); ty += a.h; }
@@ -392,14 +406,14 @@ function drawBoard(ctx, d, o = {}) {
   [-1, -2 / 3, -1 / 3, 1 / 3, 2 / 3, 1].forEach((v, i) => ['above', 'below'].forEach(k => {
     const text = d.ticks[k][i];
     if (!text) return;
-    const b = block(ctx, { text, size: S.quad * 0.72 * (basic ? 1 : 0.62), font: t.fonts.board, heavy: true, color: t.tick, align: 'center', maxW: pw / 6 - 8, shrink: true, lh: 1.2 });
+    const b = block(ctx, { text, size: S.quad * 0.72 * (basic ? 1 : 0.62) * sc(`ticks.${k}.${i}`), font: t.fonts.board, heavy: true, color: t.tick, align: 'center', maxW: (pw / 6 - 8) * Math.max(1, sc(`ticks.${k}.${i}`)), shrink: true, lh: 1.2 });
     let tx = cx + v * pw / 2;
     if (!basic) tx = clamp(tx, x0 + b.w / 2 + 12, x1 - b.w / 2 - 12);
     put(`ticks.${k}.${i}`, b, tx, k === 'above' ? cy - 26 - b.h : cy + 26);
   }));
 
   if (d.center) {
-    const b = block(ctx, { text: d.center, size: S.quad * 0.86, font: t.fonts.board, heavy: true, color: t.tick, align: 'center', maxW: pw / 3 - 20, shrink: true, stroke: t.plotBg, strokeW: 18 });
+    const b = block(ctx, { text: d.center, size: S.quad * 0.86 * sc('center'), font: t.fonts.board, heavy: true, color: t.tick, align: 'center', maxW: (pw / 3 - 20) * Math.max(1, sc('center')), shrink: true, stroke: t.plotBg, strokeW: 18 });
     put('center', b, cx, cy - b.h / 2);
   }
 
@@ -408,8 +422,8 @@ function drawBoard(ctx, d, o = {}) {
     if (ghost && !edit) continue;
     const text = a.text || (ghost ? { top: '위', bottom: '아래', left: '왼쪽', right: '오른쪽' }[k] : '');
     const room = horiz ? (basic ? x0 - 24 : x0 * 1.7) : pw * 0.8;
-    const icon = a.icon ? S.axis * 1.12 : 0, gap = icon && text ? 10 : 0;
-    const style = { text: text || ' ', font: t.fonts.board, heavy: true, size: S.axis, color: t.axis[k], shade: basic ? darker(t.axis[k]) : null, align: 'center', shrink: true, lh: 1.2, alpha: ghost ? 0.25 : 0 };
+    const axisS = S.axis * sc(`axis.${k}.text`), icon = a.icon ? axisS * 1.12 : 0, gap = icon && text ? 10 : 0;
+    const style = { text: text || ' ', font: t.fonts.board, heavy: true, size: axisS, color: t.axis[k], shade: t.grad[k], align: 'center', shrink: true, lh: 1.2, alpha: ghost ? 0.25 : 0 };
     if (!basic) Object.assign(style, { stroke: t.bg, strokeW: 12 });
     let b = block(ctx, { ...style, maxW: 9999 });
     const stack = icon && text && b.w + gap + icon > room;
@@ -452,9 +466,10 @@ function drawBoard(ctx, d, o = {}) {
   const boxes = [];
   for (const it of d.items) {
     const b = itemBox(ctx, L, it);
-    if (!hide('item.' + it.id)) {
+    const off = hide('item.' + it.id);
+    if (!off || !b.b) {
       if (b.b) paint(ctx, { ...b.b, alpha: it.text ? 0 : 0.35 }, b.cx, b.y);
-      else drawShape(ctx, d, L, it, b.x, b.y, b.w, b.h, px);
+      else drawShape(ctx, d, L, off ? { ...it, mute: true } : it, b.x, b.y, b.w, b.h, px);
     }
     let bottom = b.y + b.h + it.border;
     if (it.showName && it.name) {
@@ -467,7 +482,7 @@ function drawBoard(ctx, d, o = {}) {
 
   if (edit) {
     const sel = boxes.find(b => b.id === o.selected);
-    if (o.hover) {
+    if (o.hover && o.hover !== o.picked) {
       const r = regions.find(r => r.path === o.hover);
       if (r) {
         ctx.save();
@@ -476,8 +491,9 @@ function drawBoard(ctx, d, o = {}) {
         ctx.restore();
       }
     }
-    if (sel) {
-      const g = selBox(sel, ui), hs = 9 * ui;
+    const mark = sel ? selBox(sel, ui) : textBox(regions.find(r => r.path === o.picked && r.path !== o.editing), ui);
+    if (mark && !(sel && o.editing)) {
+      const g = mark, hs = 9 * ui;
       ctx.save();
       ctx.strokeStyle = '#3B82F6'; ctx.lineWidth = 1.5 * ui; ctx.fillStyle = '#FFFFFF';
       ctx.strokeRect(g.x, g.y, g.w, g.h);
@@ -490,6 +506,11 @@ function drawBoard(ctx, d, o = {}) {
   return { L, regions, boxes };
 }
 
+function textBox(r, ui) {
+  if (!r) return null;
+  const { x, y, w, h } = r.raw, p = 5 * ui;
+  return { x: x - p, y: y - p, w: w + p * 2, h: h + p * 2 };
+}
 function selBox(b, ui) {
   const p = b.it.border + 4 * ui;
   return { x: b.x - p, y: b.y - p, w: b.w + p * 2, h: b.h + p * 2 };

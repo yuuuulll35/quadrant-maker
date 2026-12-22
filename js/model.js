@@ -27,7 +27,7 @@ function newItem(kind, over = {}) {
     size: 100, radius: kind === 'image' ? 50 : 0, border: 0, borderColor: '#111111', fill: '',
     group: '', tag: '',
     emoji: '', img: '', ar: 1, crop: { x: 0, y: 0, z: 1, r: 0, f: false },
-    text: '', color: '#111111', fs: 26
+    text: '', color: '#111111', shade: '', fs: 26
   }, over);
 }
 
@@ -60,6 +60,8 @@ const hex = (v, d = '') => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? 
 const bool = (v, d) => typeof v === 'boolean' ? v : d;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
+const TEXT_PATH = /^(title|credit|desc|center|axis\.(top|bottom|left|right)\.text|quads\.[0-3]\.(title|sub)|ticks\.(above|below)\.[0-5])$/;
+
 function cleanDoc(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const d = blankDoc(r.style === 'clean' ? 'clean' : 'basic');
@@ -73,8 +75,14 @@ function cleanDoc(raw) {
     if (typeof b.ratio === 'string' && own(RATIOS, b.ratio)) a.ratio = b.ratio;
     for (const k of ['bg', 'plotBg', 'line', 'gridColor', 'title', 'desc', 'quad', 'tick', 'name']) a[k] = hex(b[k], a[k]);
     for (const k of ['grid', 'legend', 'count']) a[k] = bool(b[k], a[k]);
+    for (const [k, v] of Object.entries(b.scale && typeof b.scale === 'object' ? b.scale : {})) if (TEXT_PATH.test(k) && Number.isFinite(v)) a.scale[k] = clamp(v, 0.3, 6);
     a.lineW = num(b.lineW, 1, 20, a.lineW);
     for (const k in a.axis) a.axis[k] = hex(b.axis?.[k], a.axis[k]);
+    if (b.grad && typeof b.grad === 'object') for (const k in a.grad) a.grad[k] = hex(b.grad[k]);
+    else if (r.themes && s === 'basic') {
+      for (const k in a.axis) a.grad[k] = darker(a.axis[k]);
+      if (a.quad.toUpperCase() === '#C2C2C2') a.quad = '#000000';
+    }
     for (const k in a.sizes) a.sizes[k] = num(b.sizes?.[k], 8, 140, a.sizes[k]);
     for (const k in a.fonts) {
       const f = str(b.fonts?.[k], 40);
@@ -93,7 +101,7 @@ function cleanDoc(raw) {
     n.group = str(i.group, 40); n.tag = hex(i.tag);
     n.emoji = str(i.emoji, 24); n.img = str(i.img, 40); n.ar = num(i.ar, 0.2, 5, 1);
     n.crop = { x: num(i.crop?.x, -20, 20, 0), y: num(i.crop?.y, -20, 20, 0), z: num(i.crop?.z, 0.05, 10, 1), r: num(i.crop?.r, 0, 3, 0) | 0, f: bool(i.crop?.f, false) };
-    n.text = str(i.text); n.color = hex(i.color, '#111111'); n.fs = num(i.fs, 10, 200, 26);
+    n.text = str(i.text); n.color = hex(i.color, '#111111'); n.shade = hex(i.shade); n.fs = num(i.fs, 10, 200, 26);
     return n;
   });
   return d;

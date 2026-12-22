@@ -37,9 +37,11 @@ const THEMES = {
   basic: {
     ratio: '1:1', bg: '#FFFFFF', plotBg: '#FFFFFF', line: '#000000', lineW: 8,
     grid: true, gridColor: '#EFEFEF', legend: false, count: false,
-    title: '#1B1B1B', desc: '#9A9A9A', quad: '#C2C2C2', tick: '#D0D0D0', name: '#111111',
+    title: '#1B1B1B', desc: '#9A9A9A', quad: '#000000', tick: '#D0D0D0', name: '#111111',
     axis: { top: '#B3130B', bottom: '#2B56B0', left: '#D9A400', right: '#D9702B' },
     sizes: { title: 58, axis: 46, quad: 36, name: 17 },
+    grad: { title: '', quad: '', top: '#200302', bottom: '#080F20', left: '#271D00', right: '#271408' },
+    scale: {},
     fonts: { title: 'dohyeon', board: 'dohyeon', name: 'galmuri' }
   },
   clean: {
@@ -48,6 +50,8 @@ const THEMES = {
     title: '#17181B', desc: '#4A62AE', quad: '#D3D9E9', tick: '#C3C9D8', name: '#111111',
     axis: { top: '#17181B', bottom: '#17181B', left: '#17181B', right: '#17181B' },
     sizes: { title: 48, axis: 28, quad: 50, name: 18 },
+    grad: { title: '', quad: '', top: '', bottom: '', left: '', right: '' },
+    scale: {},
     fonts: { title: 'pretendard', board: 'pretendard', name: 'pretendard' }
   }
 };

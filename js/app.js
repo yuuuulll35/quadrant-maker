@@ -5,7 +5,7 @@ const board = $('board'), bctx = board.getContext('2d'), paper = $('paper'), scr
 const isMac = /Mac|iP(hone|ad|od)/.test(navigator.platform);
 
 let doc = exampleDoc();
-let selected = null, tab = 'items', hover = null, editing = null, zoom = 1, view = 0.5;
+let selected = null, picked = null, tab = 'items', hover = null, editing = null, zoom = 1, view = 0.5;
 let scene = null;
 const past = [], future = [];
 let present = '';
@@ -43,7 +43,8 @@ function render() {
   if (board.style.width !== cw) board.style.width = cw;
   if (board.style.height !== ch) board.style.height = ch;
   bctx.setTransform(bw / W, 0, 0, bh / H, 0, 0);
-  scene = drawBoard(bctx, doc, { edit: true, px, ui: 1 / view, selected, hover, editing });
+  scene = drawBoard(bctx, doc, { edit: true, px, ui: 1 / view, selected, picked, hover, editing });
+  if (inline) inline.place();
   placeFloat();
 }
 
@@ -103,18 +104,29 @@ function settleField() {
 function syncHistory() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
 function replaceDoc(d) {
   endInline(false);
-  selected = null;
+  selected = picked = null;
   change(() => { doc = d; });
 }
 
 function select(id, opts = {}) {
   const changed = selected !== id;
-  selected = id;
+  selected = id; picked = null;
   redraw();
   if (!changed) return;
   if (id && opts.tab !== false) tab = 'items';
   panel();
   if (id && opts.reveal !== false) $('pane').scrollTop = 0;
+}
+
+function pickText(path) {
+  if (selected) select(null, { reveal: false });
+  picked = path;
+  redraw();
+}
+function scaleText(k) {
+  const it = selItem();
+  if (it) return change(() => { it.fs = Math.round(clamp(it.fs * k, 10, 200)); if (!textMode(it)) it.size = Math.round(clamp(it.size * k, 24, 600)); });
+  if (picked) change(() => { T().scale[picked] = Math.round(clamp(scaleOf(T(), picked) * k, 0.3, 6) * 100) / 100; });
 }
 
 function freeSpot() {
@@ -272,10 +284,10 @@ const hitItem = p => [...scene.boxes].reverse().find(b => {
   return p.x >= b.x - m && p.x <= b.x + b.w + m && p.y >= b.y - m && p.y <= b.y + b.h + m;
 });
 const hitHandle = (p, touch) => {
-  const b = scene.boxes.find(b => b.id === selected);
-  if (!b) return -1;
+  const b = scene.boxes.find(b => b.id === selected), g = b ? selBox(b, 1 / view) : textBox(scene.regions.find(r => r.path === picked), 1 / view);
+  if (!g) return -1;
   const reach = (touch ? 18 : 9) / view;
-  return corners(selBox(b, 1 / view)).findIndex(c => Math.hypot(c[0] - p.x, c[1] - p.y) < reach);
+  return corners(g).findIndex(c => Math.hypot(c[0] - p.x, c[1] - p.y) < reach);
 };
 const hitRegion = p => [...scene.regions].reverse().find(r => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
 const sizeKey = it => textMode(it) ? 'fs' : 'size';
@@ -295,6 +307,11 @@ board.addEventListener('pointerdown', e => {
   const p = toBoard(e), handle = hitHandle(p, e.pointerType === 'touch');
   if (handle >= 0) {
     const b = scene.boxes.find(b => b.id === selected), it = selItem();
+    if (!b) {
+      const r = scene.regions.find(r => r.path === picked).raw, cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      gesture = { kind: 'scale', path: picked, cx, cy, d: Math.hypot(p.x - cx, p.y - cy) || 1, from: scaleOf(T(), picked) };
+      return;
+    }
     gesture = { kind: 'size', it, cx: b.cx, cy: b.cy, d: Math.hypot(p.x - b.cx, p.y - b.cy) || 1, size: it.size, fs: it.fs };
     return;
   }
@@ -315,13 +332,13 @@ board.addEventListener('pointermove', e => {
   if (!g) {
     if (e.pointerType === 'mouse' && !pointers.size) {
       const h = hitHandle(p), item = h < 0 && hitItem(p), r = h < 0 && !item && hitRegion(p);
-      board.style.cursor = h >= 0 ? (h % 3 ? 'nesw-resize' : 'nwse-resize') : item ? 'grab' : r ? 'text' : 'default';
+      board.style.cursor = h >= 0 ? (h % 3 ? 'nesw-resize' : 'nwse-resize') : item ? 'grab' : r ? (r.path === picked ? 'text' : 'pointer') : 'default';
       const now = r ? r.path : null;
       if (now !== hover) { hover = now; redraw(); }
     }
     return;
   }
-  if (!g.moved && g.kind !== 'size' && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 4) return;
+  if (!g.moved && g.kind !== 'size' && g.kind !== 'scale' && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) < 4) return;
   g.moved = true;
   if (g.kind === 'pan') {
     scroller.scrollLeft = g.l - (e.clientX - g.sx);
@@ -329,6 +346,10 @@ board.addEventListener('pointermove', e => {
   } else if (g.kind === 'move') {
     board.style.cursor = 'grabbing';
     Object.assign(g.it, toPlot({ x: clamp(p.x - g.dx, 12, scene.L.W - 12), y: clamp(p.y - g.dy, 12, scene.L.H - 12) }));
+    floatBar.hidden = true;
+    redraw();
+  } else if (g.kind === 'scale') {
+    T().scale[g.path] = Math.round(clamp(g.from * Math.hypot(p.x - g.cx, p.y - g.cy) / g.d, 0.3, 6) * 100) / 100;
     floatBar.hidden = true;
     redraw();
   } else {
@@ -350,7 +371,7 @@ function release(e) {
 board.addEventListener('pointerup', e => {
   const g = gesture;
   release(e);
-  board.tapped = g && !g.moved && g.kind !== 'size' ? g : null;
+  board.tapped = g && !g.moved && (g.kind === 'pan' || g.kind === 'move') ? g : null;
 });
 board.addEventListener('pointercancel', e => { board.tapped = null; release(e); });
 board.addEventListener('pointerleave', () => { if (hover && !gesture) { hover = null; redraw(); } });
@@ -364,9 +385,11 @@ board.addEventListener('click', e => {
     if (again) openPrimary(g.it);
     return;
   }
-  const r = hitRegion(toBoard(e)), had = selected;
+  const r = hitRegion(toBoard(e)), again = r && picked === r.path;
   select(null, { reveal: false });
-  if (r && !had) startInline(r);
+  if (!r) return;
+  if (again || !getPath(r.path)) startInline(r);
+  else pickText(r.path);
 });
 board.addEventListener('contextmenu', e => { if (e.pointerType === 'touch') e.preventDefault(); });
 
@@ -394,53 +417,69 @@ const FLOAT = {
   image: ['crop', '이미지 자르기'], emoji: ['smile', '아이콘 바꾸기'], text: ['edit', '글자 고치기']
 };
 function placeFloat() {
-  const b = scene.boxes.find(b => b.id === selected);
-  if (!b || editing || gesture?.moved) { floatBar.hidden = true; return; }
-  const kind = b.it.kind;
+  const b = scene.boxes.find(b => b.id === selected), reg = !b && scene.regions.find(r => r.path === picked);
+  if ((!b && !reg) || editing || gesture?.moved) { floatBar.hidden = true; return; }
+  const kind = b ? b.it.kind : 'label';
   if (floatBar.dataset.kind !== kind) {
     floatBar.dataset.kind = kind;
-    const btn = (icon, name, fn) => h('button', { type: 'button', 'aria-label': name, title: name, onclick: fn }, svg(icon));
-    floatBar.replaceChildren(
-      btn(...FLOAT[kind], () => { const it = selItem(); if (it) openPrimary(it); }),
+    const btn = (icon, name, fn) => h('button', { type: 'button', 'aria-label': name, title: name, onclick: fn }, icon.startsWith('가') ? icon : svg(icon));
+    const sizes = [btn('가−', '글씨 작게', () => scaleText(1 / 1.1)), btn('가+', '글씨 크게', () => scaleText(1.1))];
+    if (kind === 'label') floatBar.replaceChildren(btn('edit', '글자 고치기', () => { const r = scene.regions.find(r => r.path === picked); if (r) startInline(r); }), ...sizes);
+    else floatBar.replaceChildren(
+      btn(...FLOAT[kind], () => { const it = selItem(); if (it) openPrimary(it); }), ...(kind === 'text' ? sizes : []),
       btn('copy', '복제', duplicate), btn('front', '맨 앞으로', () => restack(true)), btn('back', '맨 뒤로', () => restack(false)), btn('trash', '삭제', remove));
   }
   floatBar.hidden = false;
-  const s = selBox(b, 1 / view), fw = floatBar.offsetWidth, fh = floatBar.offsetHeight, pw = board.clientWidth;
+  const s = b ? selBox(b, 1 / view) : textBox(reg, 1 / view), fw = floatBar.offsetWidth, fh = floatBar.offsetHeight, pw = board.clientWidth;
   const x = clamp((s.x + s.w / 2) * view - fw / 2, Math.min(-8, (pw - fw) / 2), Math.max(pw - fw + 8, (pw - fw) / 2));
   let y = s.y * view - fh - 10;
-  if (y < -8) y = (Math.max(s.y + s.h, b.name ? b.name.y + b.name.h : 0)) * view + 10;
+  if (y < -8) y = Math.max(s.y + s.h, b?.name ? b.name.y + b.name.h : 0) * view + 10;
   floatBar.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
 }
 
 const getPath = p => p.split('.').reduce((o, k) => o[k], doc);
 const setPath = (p, v) => { const ks = p.split('.'), last = ks.pop(); ks.reduce((o, k) => o[k], doc)[last] = v; };
 let inline = null;
-function startInline(r) { openInline(r, () => getPath(r.path), v => setPath(r.path, v), r.path); }
+function startInline(r) {
+  picked = r.path;
+  openInline({ ...r, x: r.raw.x, y: r.raw.y, w: r.raw.w, h: r.raw.h }, () => getPath(r.path), v => setPath(r.path, v), r.path);
+}
 function editItemText(it) {
   const b = scene.boxes.find(b => b.id === it.id);
   if (!b) return;
-  openInline({ x: b.cx - Math.max(b.w, 160) / 2, y: b.y, w: Math.max(b.w, 160), h: b.h, size: it.fs, font: T().fonts.name, align: 'center' },
+  const t = b.b || shapeText(bctx, scene.L, it, b.w, b.h);
+  openInline({ x: b.cx - t.w / 2, y: b.cy - t.h / 2, w: t.w, h: t.h, size: t.size, font: t.font, color: t.color, shade: t.shade, align: 'center', lh: t.lh, maxW: t.maxW, middle: true },
     () => it.text, v => { const t = doc.items.find(i => i.id === it.id); if (t) t.text = v; }, 'item.' + it.id);
 }
 function openInline(r, get, set, key) {
   endInline(true);
   editing = key; hover = null;
-  const fs = Math.max(matchMedia('(pointer:coarse)').matches ? 16 : 12, r.size * view), before = get();
-  const ta = h('textarea', { class: 'inline', rows: 1, value: before, 'aria-label': '문구 입력' });
-  ta.style.font = fontCss(r.font, fs, r.heavy);
-  ta.style.lineHeight = 1.25;
-  ta.style.textAlign = r.align;
-  const mid = r.align === 'right' ? 1 : r.align === 'center' ? 0.5 : 0;
+  const ta = h('textarea', { class: 'inline', rows: 1, value: get(), 'aria-label': '문구 입력', spellcheck: 'false' });
   const place = () => {
-    ta.style.width = '0'; ta.style.height = '0';
-    const w = clamp(Math.max(ta.scrollWidth + 12, r.w * view + 24, 120), 0, Math.max(160, board.clientWidth - 8));
-    ta.style.width = w + 'px';
-    ta.style.height = ta.scrollHeight + 3 + 'px';
-    const anchor = (r.x + r.w * mid) * view;
-    ta.style.left = clamp(anchor - w * mid - (mid ? mid === 1 ? -8 : 0 : 8), 4, Math.max(4, board.clientWidth - w - 4)) + 'px';
-    ta.style.top = Math.max(0, r.y * view - 5) + 'px';
+    const real = r.size * view, fs = Math.max(16, real), k = real / fs, unit = fs / r.size;
+    bctx.font = fontCss(r.font, r.size, r.heavy);
+    const m = bctx.measureText('가');
+    const nat = Math.max(r.size, ...ta.value.split('\n').map(l => bctx.measureText(l).width)) + r.size * 0.12;
+    const w = Math.min(nat, r.maxW + r.size * 0.12);
+    const st = ta.style;
+    st.font = fontCss(r.font, fs, r.heavy);
+    st.lineHeight = r.lh; st.textAlign = r.align; st.color = r.color;
+    if (r.shade) {
+      st.color = 'transparent';
+      st.background = `linear-gradient(${r.shade} 12%, ${r.color} 72%) 0 0 / 100% ${fs * r.lh}px`;
+      st.webkitBackgroundClip = st.backgroundClip = 'text';
+    }
+    st.width = Math.ceil(w * unit) + 'px';
+    st.height = '0';
+    const hh = ta.scrollHeight;
+    st.height = hh + 'px';
+    const mid = r.align === 'right' ? 1 : r.align === 'center' ? 0.5 : 0;
+    const x = r.x + r.w * mid - w * mid;
+    const y = r.middle ? r.y + r.h / 2 - hh / unit / 2 : r.y;
+    const shift = r.size * 0.355 - (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
+    st.transform = `translate(${x * view}px,${(y + (Number.isFinite(shift) ? shift : 0)) * view}px) scale(${k})`;
+    st.setProperty('--k', 1 / k);
   };
-  ta.style.whiteSpace = 'pre-wrap';
   ta.addEventListener('input', place);
   ta.addEventListener('keydown', e => {
     e.stopPropagation();
@@ -449,12 +488,12 @@ function openInline(r, get, set, key) {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); endInline(true); board.focus(); }
   });
   ta.addEventListener('blur', () => endInline(true));
-  inline = { ta, set };
+  inline = { ta, set, place };
   paper.append(ta);
   place();
-  ta.focus({ preventScroll: false });
+  ta.focus({ preventScroll: true });
   ta.select();
-  redraw();
+  render();
 }
 function endInline(keep) {
   if (!inline) return;
@@ -517,6 +556,20 @@ function well(name, get, set) {
   return h('label', { class: 'cwell' }, name, i);
 }
 
+const shadeFor = c => [1, 3, 5].reduce((s, i) => s + parseInt(c.slice(i, i + 2), 16), 0) > 200 ? darker(c) : '#4AA3F0';
+function gradRow(name, get, set, slot) {
+  const t = T(), pick = (label, g, s) => {
+    const i = h('input', { type: 'color', class: 'dot', value: g(), title: label, 'aria-label': `${name} ${label}` });
+    i.addEventListener('input', () => live(() => s(i.value.toUpperCase())));
+    i.addEventListener('change', commit);
+    return i;
+  };
+  const on = !!t.grad[slot];
+  return row(name,
+    h('button', { type: 'button', class: 'gbtn', 'aria-pressed': String(on), onclick: () => change(() => { t.grad[slot] = on ? '' : shadeFor(get()); }) }, '그라데이션'),
+    on ? pick('위쪽 색', () => t.grad[slot], v => { t.grad[slot] = v; }) : null, pick(on ? '아래쪽 색' : '색', get, set));
+}
+
 function drawChips() {
   document.querySelectorAll('#pane .chip').forEach(b => {
     const it = doc.items.find(i => i.id === b.dataset.id);
@@ -555,6 +608,8 @@ function itemEditor(it) {
   if (isText) {
     kids.push(stacked('글자', field('글자', () => it.text, v => { it.text = v; }, { hint: '글자' })));
     kids.push(row('글자 색', colors('글자 색', () => it.color, v => { it.color = v; })));
+    kids.push(toggle('그라데이션', () => !!it.shade, v => { it.shade = v ? shadeFor(it.color) : ''; }));
+    if (it.shade) kids.push(row('위쪽 색', colors('위쪽 색', () => it.shade, v => { it.shade = v; })));
     kids.push(slider('글자 크기', () => it.fs, v => { it.fs = v; }, 10, 200));
   }
   if (!plain || !isText) {
@@ -635,13 +690,14 @@ function stylePanel() {
       slider('축', () => t.sizes.axis, v => { t.sizes.axis = v; }, 14, 80),
       slider('사분면', () => t.sizes.quad, v => { t.sizes.quad = v; }, 14, 90),
       slider('캐릭터 이름', () => t.sizes.name, v => { t.sizes.name = v; }, 10, 48)),
-    sec('색', null, h('div', { class: 'two' },
-      well('바탕', () => t.bg, v => { t.bg = v; }), well('판', () => t.plotBg, v => { t.plotBg = v; }),
-      well('선', () => t.line, v => { t.line = v; }), well('사분면', () => t.quad, v => { t.quad = v; }),
-      well('제목', () => t.title, v => { t.title = v; }), well('설명', () => t.desc, v => { t.desc = v; }),
-      well('이름', () => t.name, v => { t.name = v; }), well('눈금', () => t.tick, v => { t.tick = v; }),
-      well('위 축', () => t.axis.top, v => { t.axis.top = v; }), well('아래 축', () => t.axis.bottom, v => { t.axis.bottom = v; }),
-      well('왼쪽 축', () => t.axis.left, v => { t.axis.left = v; }), well('오른쪽 축', () => t.axis.right, v => { t.axis.right = v; }))),
+    sec('글자 색', null,
+      gradRow('제목', () => t.title, v => { t.title = v; }, 'title'),
+      gradRow('사분면', () => t.quad, v => { t.quad = v; }, 'quad'),
+      [['top', '위 축'], ['bottom', '아래 축'], ['left', '왼쪽 축'], ['right', '오른쪽 축']].map(([k, n]) => gradRow(n, () => t.axis[k], v => { t.axis[k] = v; }, k)),
+      h('div', { class: 'two' },
+        well('설명', () => t.desc, v => { t.desc = v; }), well('이름', () => t.name, v => { t.name = v; }), well('눈금', () => t.tick, v => { t.tick = v; }))),
+    sec('판 색', null, h('div', { class: 'two' },
+      well('바탕', () => t.bg, v => { t.bg = v; }), well('판', () => t.plotBg, v => { t.plotBg = v; }), well('선', () => t.line, v => { t.line = v; }))),
     sec('표시', null,
       slider('선 굵기', () => t.lineW, v => { t.lineW = v; }, 1, 20),
       toggle('격자', () => t.grid, v => { t.grid = v; }),
@@ -736,6 +792,11 @@ addEventListener('keydown', e => {
   if (cmd && key === 'z') { e.preventDefault(); return e.shiftKey ? redo() : undo(); }
   if (cmd && key === 'y') { e.preventDefault(); return redo(); }
   const it = selItem();
+  if (!it && picked) {
+    if (e.key === 'Escape') { picked = null; return redraw(); }
+    const r = scene.regions.find(r => r.path === picked);
+    if (e.key === 'Enter' && r && (e.target === board || e.target === document.body)) { e.preventDefault(); return startInline(r); }
+  }
   if (!it) return;
   if (cmd && key === 'd') { e.preventDefault(); return duplicate(); }
   if (e.key === 'Escape') return select(null);
