@@ -9,11 +9,11 @@ const TOUR = [
     text: () => small.matches ? '이미지, 아이콘, 글자를 누르면 판에 들어가요. 디자인과 사분면 글은 설정에서 바꿔요.' : '스타일에서 디자인을 고르고, 사분면에서 글을 쓰고, 캐릭터에서 이미지와 아이콘을 넣어요.',
     at: () => [small.matches ? $('dock') : document.querySelector('.tablist')],
     before() { drawer(false); $('app').classList.remove('off'); syncPanelBtn(); tab = 'style'; panel(); $('pane').scrollTop = 0; } },
-  { title: '끌어서 놓기', text: '끌면 자리가, 모서리를 끌면 크기가 바뀌어요. 이미지를 두 번 누르면 자를 수 있고, 판 위의 글자도 눌러서 고칠 수 있어요.',
+  { title: '끌어서 옮겨요', text: '캐릭터는 끌어서 옮기고, 누른 뒤 모서리 점을 끌면 크기가 바뀌어요. 두 번 누르면 이미지는 자르고 글자는 고칠 수 있어요.',
     at: () => [board], inside: true },
-  { title: '작업 저장 · 불러오기', text: '작업 저장으로 파일을 받아 두세요. 작업 불러오기로 열면 이미지까지 그대로 이어서 고칠 수 있고, 다른 사람에게 보내도 열려요.',
+  { title: '작업 저장 · 불러오기', text: '작업 저장을 누르면 파일을 받아요. 작업 불러오기로 그 파일을 열면 이미지까지 그대로 이어서 고칠 수 있어요. 다른 사람에게 보내도 똑같이 열려요.',
     at: () => [fileBtn, menu], before() { showMenu(true); } },
-  { title: '이미지로 저장', text: '다 만들었으면 PNG나 JPG로 받아요. 이미지는 다시 고칠 수 없으니 작업 파일도 함께 남겨 두세요.',
+  { title: '이미지로 저장', text: '완성한 판을 PNG나 JPG로 받아요. 받은 이미지는 다시 고칠 수 없으니, 나중에 더 고치려면 작업 저장도 해 두세요.',
     at: () => [$('exportBtn')] }
 ];
 

@@ -129,7 +129,7 @@ let saveTimer, saveWarned = false, dirty = false;
 store.onfail = () => {
   if (saveWarned) return;
   saveWarned = true;
-  toast('이 브라우저에 자동 저장할 수 없어요. 작업 저장으로 받아 두세요');
+  toast('이 브라우저에서는 자동 저장이 안 돼요. 내 작업에서 작업 저장을 눌러 파일로 받아 두세요');
 };
 function autosave() {
   dirty = true;
@@ -305,13 +305,13 @@ async function addImages(files, at) {
       last = newItem('image', { ...inherit('image'), img, name, ...spot });
       doc.items.push(last);
       ok++;
-    } catch { toast(`${f.name} 파일을 이미지로 읽지 못했어요`); }
+    } catch { toast(`${f.name}: 열 수 없는 이미지예요`); }
   }
   if (!last) return;
   selected = last.id; tab = 'items';
   change(() => {});
   if (list.length === 1) openCrop(last);
-  else if (ok > 1) toast(`${ok}장을 넣었어요. 두 번 누르면 자를 수 있어요`);
+  else if (ok > 1) toast(`${ok}장을 넣었어요. 이미지를 두 번 누르면 자를 수 있어요`);
 }
 function openCrop(item) {
   cropDialog(item, s => change(() => {
@@ -380,7 +380,7 @@ $('pickImage').addEventListener('change', async e => {
     if (!it) return;
     change(() => { it.img = img; it.crop = { x: 0, y: 0, z: 1, r: 0, f: false }; });
     openCrop(it);
-  } catch { toast('이미지를 읽지 못했어요'); }
+  } catch { toast('열 수 없는 이미지예요'); }
 });
 
 let fontThen = null;
@@ -390,7 +390,7 @@ async function takeFont(file, then) {
     const id = await importFont(file);
     then('u:' + id);
     toast('글꼴을 추가했어요');
-  } catch { toast('글꼴 파일을 읽지 못했어요. TTF·OTF·WOFF 파일인지 확인해 주세요'); }
+  } catch { toast('열 수 없는 글꼴이에요. TTF, OTF, WOFF 파일을 골라 주세요'); }
 }
 $('pickFont').addEventListener('change', e => {
   const f = e.target.files[0];
@@ -408,7 +408,7 @@ async function openWork(file) {
       change(() => list.forEach(i => doc.items.push({ ...i, id: uid() })));
       toast(`${list.length}개를 추가했어요` + (left ? `. ${left}개는 ${MAX_ITEMS}개를 넘어 빠졌어요` : ''));
     });
-  } catch { toast('사분면 메이커에서 저장한 파일이 아니에요'); }
+  } catch { toast('열 수 없는 파일이에요. 여기서 작업 저장으로 받은 파일을 골라 주세요'); }
 }
 $('pickFile').addEventListener('change', e => {
   const f = e.target.files[0];
@@ -825,7 +825,7 @@ function itemEditor(it) {
   if (!plain || !isText) {
     if (!isText) kids.push(h('div', { class: 'row' }, h('span', { class: 'lb' }, '이름'), field('이름', () => it.name, v => { it.name = v; }, { line: true, hint: '캐릭터 이름' })),
       toggle('이름 표시', () => it.showName, v => { it.showName = v; }),
-      it.showName ? slider('이름 크기 %', () => Math.round(it.ns * 100), v => { it.ns = v / 100; }, 40, 400) : null);
+      it.showName ? slider('이름 크기(%)', () => Math.round(it.ns * 100), v => { it.ns = v / 100; }, 40, 400) : null);
     kids.push(slider(isText ? '도형 크기' : '크기', () => it.size, v => { it.size = v; }, 24, 600));
     const framed = it.kind !== 'emoji' || !!it.fill || !!it.border;
     if (framed) kids.push(row('모양', segment([[0, '네모'], [50, '동그라미']], () => it.radius, v => change(() => { it.radius = v; }), '모양')));
@@ -838,11 +838,11 @@ function itemEditor(it) {
   kids.push(row('배경색', colors('배경색', () => it.fill, v => { it.fill = v; }, { none: true, repaint: it.kind !== 'image' })));
   if (!isText && hasLegend(doc)) {
     const groups = [...new Set(doc.items.map(i => i.group).filter(Boolean))];
-    kids.push(more('group', '목록 분류',
+    kids.push(more('group', '캐릭터 목록에서 그룹 나누기',
       h('datalist', { id: 'groups' }, groups.map(g => h('option', { value: g }))),
-      h('div', { class: 'row' }, h('span', { class: 'lb' }, '묶음'), field('묶음', () => it.group, v => { it.group = v; }, { line: true, hint: '예: 디저트', max: 40, list: 'groups' })),
-      row('표시 색', colors('표시 색', () => it.tag, v => { it.tag = v; }, { none: true, colors: ['#F28CB8', '#4AA3F0', '#F5A524', '#46A758', '#8E4EC6'] })),
-      h('p', { class: 'hint' }, '판 위쪽 캐릭터 목록에 묶어서 보여요.')));
+      h('div', { class: 'row' }, h('span', { class: 'lb' }, '그룹 이름'), field('그룹 이름', () => it.group, v => { it.group = v; }, { line: true, hint: '예: 디저트', max: 40, list: 'groups' })),
+      row('색 표시', colors('색 표시', () => it.tag, v => { it.tag = v; }, { none: true, colors: ['#F28CB8', '#4AA3F0', '#F5A524', '#46A758', '#8E4EC6'] })),
+      h('p', { class: 'hint' }, '그룹 이름이 같은 캐릭터끼리 위쪽 목록에 모여요.')));
   }
   const acts = [];
   if (it.kind === 'image') acts.push(h('button', { class: 'btn small', onclick: () => openCrop(it) }, '자르기 · 확대'), h('button', { class: 'btn small', onclick: () => swapImage(it) }, '이미지 바꾸기'));
@@ -850,8 +850,8 @@ function itemEditor(it) {
   const peers = doc.items.filter(i => i.kind === it.kind && i !== it);
   if (!isText && peers.length) acts.push(h('button', { class: 'btn small', onclick: () => {
     change(() => peers.forEach(p => { for (const k of ['size', 'ns', 'radius', 'border', 'borderColor', 'fill']) p[k] = it[k]; }));
-    toast(`다른 ${it.kind === 'image' ? '이미지' : '아이콘'} ${peers.length}개에 같은 모양을 적용했어요`);
-  } }, '모양 모두에 적용'));
+    toast(`다른 ${it.kind === 'image' ? '이미지' : '아이콘'} ${peers.length}개도 크기와 모양을 똑같이 맞췄어요`);
+  } }, `모든 ${it.kind === 'image' ? '이미지를' : '아이콘을'} 같은 모양으로`));
   return h('section', { class: 'edit-card', 'aria-label': '선택한 항목 편집' }, acts.length ? h('div', { class: 'acts' }, acts) : null, ...kids.filter(Boolean));
 }
 
@@ -860,23 +860,23 @@ function boardPanel() {
     field(name + ' 축 이름', () => doc.axis[k].text, v => { doc.axis[k].text = v; }, { hint: { top: '예: 든든함', bottom: '예: 가벼움', left: '예: 달콤함', right: '예: 짭짤함' }[k] }),
     h('button', { class: 'icon-pick', 'aria-label': name + ' 축 아이콘', title: '아이콘', onclick: () => emojiDialog(doc.emojiStyle, ch => change(() => { doc.axis[k].icon = ch; }), !!doc.axis[k].icon) }, doc.axis[k].icon || svg('smile')));
   const names = ['왼쪽 위', '오른쪽 위', '왼쪽 아래', '오른쪽 아래'];
-  const tick = (k, i) => field(`${k === 'above' ? '윗줄' : '아랫줄'} ${i + 1}번째 눈금`, () => doc.ticks[k][i], v => { doc.ticks[k][i] = v; }, { line: true, max: 60, hint: String(i + 1) });
+  const tick = (k, i) => field(`가로선 ${k === 'above' ? '위쪽' : '아래쪽'} ${i + 1}번째 글`, () => doc.ticks[k][i], v => { doc.ticks[k][i] = v; }, { line: true, max: 60, hint: String(i + 1) });
   return [
     sec('제목과 설명', null,
       row('정렬', segment(ALIGNS, () => T().align, setAlign, '제목 영역 정렬')),
       h('p', { class: 'hint' }, '판 위의 글자는 끌어서 원하는 자리로 옮길 수 있어요.'),
-      stacked('제목', field('제목', () => doc.title, v => { doc.title = v; }, { hint: '제목' })),
+      stacked('제목', field('제목', () => doc.title, v => { doc.title = v; }, { hint: '예: 오늘의 간식 지도' })),
       stacked('설명', field('설명', () => doc.desc, v => { doc.desc = v; }, { hint: '한두 줄 설명' })),
       stacked('출처 · 작성자', field('출처 · 작성자', () => doc.credit, v => { doc.credit = v; }, { hint: '@아이디' }))),
-    sec('축', null, axisRow('top', '위'), axisRow('bottom', '아래'), axisRow('left', '왼쪽'), axisRow('right', '오른쪽')),
+    sec('축 이름', null, axisRow('top', '위'), axisRow('bottom', '아래'), axisRow('left', '왼쪽'), axisRow('right', '오른쪽')),
     sec('사분면', null, toggle('사분면 문구 사용', () => doc.heads, v => { doc.heads = v; }), toggle('보조 문구 사용', () => doc.subs, v => { doc.subs = v; }), names.map((n, i) => h('div', { class: 'quad' },
       h('div', { class: 'q-head' }, n, colors(n + ' 배경색', () => doc.quads[i].fill, v => { doc.quads[i].fill = v; }, { none: true, colors: ['#FDECEC', '#FFF6DB', '#EAF6EC', '#E8F1FC'] })),
-      doc.heads ? field(n + ' 문구', () => doc.quads[i].title, v => { doc.quads[i].title = v; }, { hint: '문구' }) : null,
-      doc.subs ? field(n + ' 보조 문구', () => doc.quads[i].sub, v => { doc.quads[i].sub = v; }, { hint: '보조 문구' }) : null))),
-    more('ticks', '가로축 눈금 문구',
-      h('div', { class: 'stackf' }, h('span', { class: 'lb' }, '윗줄 (왼쪽부터)')), h('div', { class: 'ticks' }, [0, 1, 2, 3, 4, 5].map(i => tick('above', i))),
-      h('div', { class: 'stackf' }, h('span', { class: 'lb' }, '아랫줄 (왼쪽부터)')), h('div', { class: 'ticks' }, [0, 1, 2, 3, 4, 5].map(i => tick('below', i))),
-      stacked('가운데', field('가운데 문구', () => doc.center, v => { doc.center = v; }, { hint: '축이 만나는 곳' })))
+      doc.heads ? field(n + ' 문구', () => doc.quads[i].title, v => { doc.quads[i].title = v; }, { hint: '예: 사실상 식사' }) : null,
+      doc.subs ? field(n + ' 보조 문구', () => doc.quads[i].sub, v => { doc.quads[i].sub = v; }, { hint: '문구 아래 작은 글' }) : null))),
+    more('ticks', '가로선에 글 넣기',
+      h('div', { class: 'stackf' }, h('span', { class: 'lb' }, '선 위쪽, 왼쪽부터')), h('div', { class: 'ticks' }, [0, 1, 2, 3, 4, 5].map(i => tick('above', i))),
+      h('div', { class: 'stackf' }, h('span', { class: 'lb' }, '선 아래쪽, 왼쪽부터')), h('div', { class: 'ticks' }, [0, 1, 2, 3, 4, 5].map(i => tick('below', i))),
+      stacked('한가운데', field('한가운데 글', () => doc.center, v => { doc.center = v; }, { hint: '두 선이 만나는 곳' })))
   ];
 }
 
@@ -894,7 +894,7 @@ function stylePanel() {
   const fontRow = (slot, name) => {
     const key = t.fonts[slot], mine = key.startsWith('u:'), f = mine ? assets.fonts.get(key.slice(2)) : FONTS[key];
     return stacked(name, h('button', { type: 'button', class: 'fontbtn', onclick: () => fontDialog(key, v => change(() => { T().fonts[slot] = v; }), dropFont) },
-      h('span', { style: f ? `font-family:"${f.family}",sans-serif` : '' }, f ? f.name : '없는 글꼴'), svg('down')));
+      h('span', { style: f ? `font-family:"${f.family}",sans-serif` : '' }, f ? f.name : '글꼴 파일이 없어요'), svg('down')));
   };
   return [
     sec('디자인', null, h('div', { class: 'looks' }, look('basic', '기본형'), look('clean', '깔끔형')),
@@ -907,7 +907,7 @@ function stylePanel() {
     sec('글자 크기', null,
       slider('제목', () => t.sizes.title, v => { t.sizes.title = v; }, 20, 120),
       slider('축', () => t.sizes.axis, v => { t.sizes.axis = v; }, 14, 80),
-      quadText || tickText ? slider(quadText ? '사분면' : '눈금', () => t.sizes.quad, v => { t.sizes.quad = v; }, 14, 90) : null,
+      quadText || tickText ? slider(quadText ? '사분면' : '가로선 글', () => t.sizes.quad, v => { t.sizes.quad = v; }, 14, 90) : null,
       slider('캐릭터 이름', () => t.sizes.name, v => { t.sizes.name = v; }, 10, 48)),
     sec('글자 색', null,
       gradRow('제목', () => t.title, v => { t.title = v; }, 'title'),
@@ -915,15 +915,15 @@ function stylePanel() {
       [['top', '위 축'], ['bottom', '아래 축'], ['left', '왼쪽 축'], ['right', '오른쪽 축']].map(([k, n]) => gradRow(n, () => t.axis[k], v => { t.axis[k] = v; }, k)),
       h('div', { class: 'two' },
         doc.desc ? well('설명', () => t.desc, v => { t.desc = v; }) : null, doc.credit ? well('출처', () => t.credit, v => { t.credit = v; }) : null,
-        well('이름', () => t.name, v => { t.name = v; }), tickText ? well('눈금', () => t.tick, v => { t.tick = v; }) : null)),
+        well('이름', () => t.name, v => { t.name = v; }), tickText ? well('가로선 글', () => t.tick, v => { t.tick = v; }) : null)),
     sec('판 색', null, h('div', { class: 'two' },
-      well('바탕', () => t.bg, v => { t.bg = v; }), well('판', () => t.plotBg, v => { t.plotBg = v; }), well('선', () => t.line, v => { t.line = v; }))),
-    sec('표시', null,
+      well('바깥 배경', () => t.bg, v => { t.bg = v; }), well('판 안쪽', () => t.plotBg, v => { t.plotBg = v; }), well('선', () => t.line, v => { t.line = v; }))),
+    sec('선과 아이콘', null,
       slider('선 굵기', () => t.lineW, v => { t.lineW = v; }, 1, 20),
       toggle('격자', () => t.grid, v => { t.grid = v; }),
       t.grid ? well('격자 색', () => t.gridColor, v => { t.gridColor = v; }) : null,
-      row('아이콘 그림', segment([['fluent', '입체'], ['system', '내 기기']], () => doc.emojiStyle, v => change(() => { doc.emojiStyle = v; }), '아이콘 그림'))),
-    h('button', { class: 'btn wide', onclick: () => { change(() => { doc.themes[doc.style] = copy(THEMES[doc.style]); }); toast('이 디자인을 처음 설정으로 되돌렸어요', '취소', undo); } }, '이 디자인 처음 설정으로')
+      row('아이콘 모양', segment([['fluent', '입체'], ['system', '기기 기본']], () => doc.emojiStyle, v => change(() => { doc.emojiStyle = v; }), '아이콘 모양'))),
+    h('button', { class: 'btn wide', onclick: () => { change(() => { doc.themes[doc.style] = copy(THEMES[doc.style]); }); toast('디자인 설정을 초기화했어요', '되돌리기', undo); } }, '이 디자인 설정 초기화')
   ];
 }
 function dropFont(key) {
@@ -1150,9 +1150,9 @@ function onlyTab() {
   render();
   refreshFonts();
   $('app').inert = false;
-  if (!alone) toast('다른 탭에서도 열려 있어요. 나중에 고친 탭의 내용이 남아요');
+  if (!alone) toast('이 사이트가 다른 탭에도 열려 있어요. 한쪽 내용이 사라질 수 있으니 한 탭에서만 고쳐 주세요');
   else if (!saved) {
-    const hello = () => toast('예시를 열어 뒀어요. 끌어서 옮겨 보세요', '빈 판으로 시작', startBlank);
+    const hello = () => toast('지금 보이는 건 예시예요. 마음대로 고쳐 보세요', '빈 판으로 시작', startBlank);
     tourSeen() ? hello() : tour(hello);
   }
 })();
