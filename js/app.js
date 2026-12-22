@@ -571,7 +571,7 @@ function itemEditor(it) {
     const groups = [...new Set(doc.items.map(i => i.group).filter(Boolean))];
     kids.push(more('group', '목록 분류',
       h('datalist', { id: 'groups' }, groups.map(g => h('option', { value: g }))),
-      h('div', { class: 'row' }, h('span', { class: 'lb' }, '묶음'), field('묶음', () => it.group, v => { it.group = v; }, { line: true, hint: '예: 1팀', max: 40, list: 'groups' })),
+      h('div', { class: 'row' }, h('span', { class: 'lb' }, '묶음'), field('묶음', () => it.group, v => { it.group = v; }, { line: true, hint: '예: 디저트', max: 40, list: 'groups' })),
       row('표시 색', colors('표시 색', () => it.tag, v => { it.tag = v; }, { none: true, colors: ['#F28CB8', '#4AA3F0', '#F5A524', '#46A758', '#8E4EC6'] })),
       h('p', { class: 'hint' }, T().legend ? '판 위쪽 캐릭터 목록에 묶어서 보여요.' : '스타일에서 캐릭터 목록을 켜면 묶어서 보여요.')));
   }
@@ -588,7 +588,7 @@ function itemEditor(it) {
 
 function boardPanel() {
   const axisRow = (k, name) => h('div', { class: 'axis-row' }, h('span', { class: 'lb' }, name),
-    field(name + ' 축 이름', () => doc.axis[k].text, v => { doc.axis[k].text = v; }, { hint: { top: '예: 외향적', bottom: '예: 내향적', left: '예: 이기적', right: '예: 이타적' }[k] }),
+    field(name + ' 축 이름', () => doc.axis[k].text, v => { doc.axis[k].text = v; }, { hint: { top: '예: 든든함', bottom: '예: 가벼움', left: '예: 달콤함', right: '예: 짭짤함' }[k] }),
     h('button', { class: 'icon-pick', 'aria-label': name + ' 축 아이콘', title: '아이콘', onclick: () => emojiDialog(doc.emojiStyle, ch => change(() => { doc.axis[k].icon = ch; }), !!doc.axis[k].icon) }, doc.axis[k].icon || svg('smile')));
   const names = ['왼쪽 위', '오른쪽 위', '왼쪽 아래', '오른쪽 아래'];
   const tick = (k, i) => field(`${k === 'above' ? '윗줄' : '아랫줄'} ${i + 1}번째 눈금`, () => doc.ticks[k][i], v => { doc.ticks[k][i] = v; }, { line: true, max: 60, hint: String(i + 1) });
@@ -781,6 +781,7 @@ new ResizeObserver(redraw).observe($('stage'));
   await store.open();
   let saved = null;
   try { saved = await store.load(); } catch {}
+  if (saved && isOldExample(saved)) saved = null;
   if (saved) doc = saved;
   present = JSON.stringify(doc);
   syncHistory();

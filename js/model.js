@@ -33,28 +33,26 @@ function newItem(kind, over = {}) {
 
 function exampleDoc(style = 'basic') {
   const d = blankDoc(style);
-  d.title = '여행 스타일 사분면';
-  d.credit = '우리 모임 편';
-  d.desc = '같이 가도 되는 사이인지 확인하세요';
-  d.axis.top = { text: '즉흥', icon: '⚡' };
-  d.axis.bottom = { text: '계획', icon: '📖' };
-  d.axis.left = { text: '휴식', icon: '' };
-  d.axis.right = { text: '모험', icon: '' };
-  d.quads = [
-    { title: '눈 뜨면 점심', sub: '"오늘 뭐 하지?"', fill: '' },
-    { title: '일단 출발', sub: '(숙소 없음)', fill: '' },
-    { title: '호캉스 장인', sub: '"조식은 9시."', fill: '' },
-    { title: '분 단위 일정표', sub: '(엑셀로 공유함)', fill: '' }
-  ];
-  const put = (emoji, name, x, y, group, tag) => d.items.push(newItem('emoji', { emoji, name, x, y, group, tag }));
-  put('🦊', '여우', 0.62, 0.80, '출발팀', '#F28CB8');
-  put('🐰', '토끼', 0.24, 0.30, '출발팀', '#4AA3F0');
-  put('🐻', '곰', -0.80, 0.26, '숙소팀', '#4AA3F0');
-  put('🐱', '고양이', -0.46, 0.82, '숙소팀', '#F28CB8');
-  put('🐧', '펭귄', -0.30, -0.80, '숙소팀', '#4AA3F0');
-  put('🦉', '부엉이', 0.76, -0.76, '출발팀', '#F28CB8');
+  d.title = '오늘의 간식 지도';
+  d.desc = '출출할 때 고르는 순서';
+  d.axis.top.text = '든든함';
+  d.axis.bottom.text = '가벼움';
+  d.axis.left.text = '달콤함';
+  d.axis.right.text = '짭짤함';
+  ['디저트로 한 끼', '사실상 식사', '차 한 잔 곁들이기', '멈출 수 없는 맛'].forEach((t, i) => { d.quads[i].title = t; });
+  const put = (emoji, name, x, y) => d.items.push(newItem('emoji', { emoji, name, x, y }));
+  put('🍰', '케이크', -0.72, 0.74);
+  put('🍩', '도넛', -0.28, 0.24);
+  put('🍓', '딸기', -0.78, -0.78);
+  put('🍪', '쿠키', -0.24, -0.26);
+  put('🍕', '피자', 0.34, 0.8);
+  put('🍙', '주먹밥', 0.76, 0.24);
+  put('🍟', '감자튀김', 0.3, -0.24);
+  put('🧀', '치즈', 0.74, -0.76);
   return d;
 }
+
+const isOldExample = d => d.title === '여행 스타일 사분면' && d.items.map(i => [i.x, i.y]).join() === '0.62,0.8,0.24,0.3,-0.8,0.26,-0.46,0.82,-0.3,-0.8,0.76,-0.76';
 
 const str = (v, n = 400) => typeof v === 'string' ? v.slice(0, n) : '';
 const num = (v, a, b, d) => Number.isFinite(v) ? clamp(v, a, b) : d;
